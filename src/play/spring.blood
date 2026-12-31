@@ -1,0 +1,24 @@
+namespace lily
+
+@derive(Copy) pub struct Glide { now: f32 = 0.0, target: f32 = 0.0 }
+
+/// equally fast at any frame rate. `ease` is the share of the distance covered every 1/60 s
+pub fn Glide.advance(mut g: Glide, ease: f32, dt: f32) {
+    g.now += (g.target - g.now) * (1.0 - std.f32.pow(1.0 - ease, dt * 60.0))
+}
+
+@derive(Copy) pub struct Spring { now: f32 = 0.0, speed: f32 = 0.0, target: f32 = 0.0 }
+
+pub fn Spring.advance(mut s: Spring, stiffness: f32, drag: f32, dt: f32) {
+    // small steps stay steady when a frame takes long
+    let step = dt / 4.0
+    for _ in 0..4 {
+        s.speed += ((s.target - s.now) * stiffness - s.speed * drag) * step
+        s.now += s.speed * step
+    }
+    let resting = std.f32.abs(s.now - s.target) < 0.0005 && std.f32.abs(s.speed) < 0.0005
+    if resting {
+        s.now = s.target
+        s.speed = 0.0
+    }
+}

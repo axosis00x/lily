@@ -1,0 +1,148 @@
+namespace lily
+
+pub struct State { garden: Garden, hand: Hand = .Free, picture: ui.ImageId = ui.ImageId.none(), help: Help = .Intro }
+
+@derive(Copy, Eq) pub enum Help { Intro, Shown, Hidden }
+priv const INTRO_SECONDS: f32 = 9.0
+priv const MOUSE_HELP: str = "Stroke the petals · Click a lily · Right-click to recolor it · Drag to spin · Scroll"
+priv const KEY_HELP: str = "C next variety · 1–9 pick one · T turn · F fold · R reset · Space pause · H help"
+
+@derive(Copy)
+pub enum Msg {
+    Press { at: Touch }
+    Move { at: Touch }
+    Release { at: Touch }
+    LetGo
+    Scroll { pages: f32 }
+    Recolor { at: Touch }
+    NextVariety
+    Choose { choice: u64 }
+    ToggleTurning
+    ToggleAll
+    Reset
+    TogglePause
+    ToggleHelp
+}
+
+fn shell(_s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+    sh.window(ui.app.MAIN, "Lily Point-Lines", 1200.0, 900.0)
+    sh.frame()
+}
+
+priv fn touch(e: ui.InputEvent) -> Touch {
+    Touch { x: e.x, y: e.y, part_x: e.x / e.rect.w, part_y: e.y / e.rect.h, time_ns: e.time_ns }
+}
+
+fn draw(_win: ui.app.Main, s: State, mut v: ui.View<Msg>) {
+    let size = ui.Size { w: v.width(), h: v.height() }
+    let black = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 1.0)) })
+    v.stack("page", ui.Box { w: .Fill, h: .Fill, style: black }) { mut v =>
+        v.image("lily", size, s.picture)
+        v.describe_image("Lilies drawn with points and fine lines")
+        let named = std.f32.min(s.garden.name_seconds, 1.0)
+        if named > 0.0 {
+            let title = v.style(ui.Style {
+                font: ui.Font.sized(22.0, 0),
+                color: .Some(ui.Color.srgb(255, 245, 248, 0.9 * named)),
+                text_align: .Some(.Center),
+            })
+            v.col("title", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets.all(24.0) }) { mut v =>
+                v.text("name", NAMES[s.garden.picked], title)
+            }
+        }
+        let shown = s.help_strength()
+        if shown > 0.0 {
+            let faint = v.style(ui.Style {
+                font: ui.Font.sized(12.0, 0),
+                color: .Some(ui.Color.srgb(225, 215, 220, 0.75 * shown)),
+                text_align: .Some(.Center),
+            })
+            v.col("help", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets.all(14.0) }) { mut v =>
+                v.text("mouse", MOUSE_HELP, faint)
+                v.text("keys", KEY_HELP, faint)
+            }
+        }
+    }
+    v.on_input(|move e| {
+        match e.kind {
+            .Move => .Send(.Move { at: touch(e) }),
+            .Down { button, .. } => match button {
+                .Left => .Send(.Press { at: touch(e) }),
+                .Right => .Send(.Recolor { at: touch(e) }),
+                _ => .Pass,
+            },
+            .Up { button } => if button != .Left { .Pass } else { .Send(.Release { at: touch(e) }) },
+            .Cancel | .Leave => .Send(.LetGo),
+            .Wheel { dy, .. } => .Send(.Scroll { pages: dy / e.rect.h }),
+            _ => .Pass,
+        }
+    })
+    v.key(.Space, ui.Mods {}, .TogglePause)
+    v.key(.Char { ch: 'c' }, ui.Mods {}, .NextVariety)
+    for i in 0..MIXED + 1 { v.key(.Char { ch: '1' + i.to_u32() }, ui.Mods {}, .Choose { choice: i }) }
+    v.key(.Char { ch: 't' }, ui.Mods {}, .ToggleTurning)
+    v.key(.Char { ch: 'f' }, ui.Mods {}, .ToggleAll)
+    v.key(.Char { ch: 'r' }, ui.Mods {}, .Reset)
+    v.key(.Char { ch: 'h' }, ui.Mods {}, .ToggleHelp)
+}
+
+priv fn State.help_strength(s: State) -> f32 {
+    match s.help {
+        .Intro => std.f32.clamp(INTRO_SECONDS - s.garden.time, 0.0, 1.0),
+        .Shown => 1.0,
+        .Hidden => 0.0,
+    }
+}
+
+fn update(mut s: State, msg: Msg) {
+    match msg {
+        .Press { at } => s.garden.press(mut s.hand, at),
+        .Move { at } => s.garden.move_to(mut s.hand, at),
+        .Release { at } => s.garden.release(mut s.hand, at),
+        .LetGo => s.garden.let_go(mut s.hand),
+        .Scroll { pages } => s.garden.camera.scroll_by(pages),
+        .Recolor { at } => s.garden.recolor_at(at.part_x, at.part_y),
+        .NextVariety => s.garden.choose(s.garden.choice + 1),
+        .Choose { choice } => s.garden.choose(choice),
+        .ToggleTurning => s.garden.camera.turning = !s.garden.camera.turning,
+        .ToggleAll => s.garden.toggle_all(),
+        .Reset => s.garden.reset(),
+        .TogglePause => s.garden.paused = !s.garden.paused,
+        .ToggleHelp => s.help = if s.help_strength() > 0.0 { .Hidden } else { .Shown },
+    }
+}
+
+/// in real pixels, at most two per point
+priv fn pixel_size(info: ui.WindowInfo) -> (u64, u64) {
+    let scale = std.f32.min(info.scale, 2.0)
+    (std.f32.round(info.w * scale).to_u64(), std.f32.round(info.h * scale).to_u64())
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, std.tasks.PoolTasks } {
+        let scene = build_scene()
+        let state = State { garden: Garden.new(scene.flowers.clone()) }
+        let renderer = Renderer.new(move scene)
+        let r = ui.app.Runner.open<ui.app.Main, Msg>()
+        defer r.close()
+        let last = std.perf.now_ns()
+        while r.next(mut state, shell, draw, |mut s, move msg, mut _cmds| { update(mut s, msg) }) {
+            // without this the loop would spin forever when the window can't open
+            let .Some(info) = r.window(ui.app.MAIN) else { return 2 }
+            let (width, height) = pixel_size(info)
+            if width == 0 || height == 0 { continue }
+            state.garden.width = width
+            state.garden.height = height
+            let now = std.perf.now_ns()
+            // a long pause, such as a hidden window, must not make the picture jump
+            state.garden.advance(std.f32.min((now - last).to_f32() / 1000000000.0, 0.05))
+            last = now
+            renderer.draw(state.garden.view(), state.garden.pollen.motes)
+            r.with_window(ui.app.MAIN) { mut w =>
+                state.picture = w.replace_image(state.picture, renderer.pixels, width, height)
+            }
+            r.invalidate(ui.app.MAIN)
+        }
+        0
+    }
+}

@@ -1,0 +1,146 @@
+namespace lily
+
+priv const RED: u32 = 0x0000ff
+priv const WHITE: u32 = 0xffffff
+
+priv fn blank(b: Band) -> Vec<u64> { Vec.filled(b.width * b.rows * SAMPLES, EMPTY) }
+
+priv fn painted(out: Vec<u64>) -> u64 {
+    let n: u64 = 0
+    for s in out { if s != EMPTY { n += 1 } }
+    n
+}
+
+test "wave follows the sine" {
+    for i in 0..400 {
+        let x: f32 = i.to_f32() * 0.37 - 70.0
+        let y = std.simd.f32x8.lane(wave(std.simd.f32x8.splat(x)), 0)
+        assert std.f32.abs(y - std.f32.sin(x)) < 0.002
+    }
+}
+
+test "a dot covers its square and hides what is behind it" {
+    let b = Band { width: 8, top: 0, rows: 8 }
+    let out = blank(b)
+    b.dots(mut out, [Dot { x: 4.0, y: 4.0, half: 1.0, sample: sample(0.0, RED) }])
+    assert painted(out) == 4 * SAMPLES
+    b.dots(mut out, [Dot { x: 4.0, y: 4.0, half: 1.0, sample: sample(0.5, WHITE) }])
+    assert out[3 * 8 * SAMPLES + 3]== sample(0.0, RED)
+}
+
+test "bands together draw the same picture as one" {
+    let dots = [Dot { x: 3.3, y: 4.1, half: 1.5, sample: sample(0.0, RED) }, Dot { x: -0.5, y: 7.9, half: 1.25, sample: sample(0.0, RED) }]
+    let lines = [
+        Line { x0: 0.5, y0: 0.5, z0: 0.0, ink0: WHITE, x1: 7.5, y1: 7.0, z1: 0.0, ink1: WHITE },
+        Line { x0: 7.0, y0: -3.0, z0: 0.0, ink0: WHITE, x1: 6.0, y1: 12.0, z1: 0.0, ink1: WHITE },
+        Line { x0: -4.0, y0: 3.9, z0: 0.0, ink0: WHITE, x1: 12.0, y1: 4.2, z1: 0.0, ink1: WHITE },
+    ]
+    let whole = blank(Band { width: 8, top: 0, rows: 8 })
+    Band { width: 8, top: 0, rows: 8 }.dots(mut whole, dots)
+    Band { width: 8, top: 0, rows: 8 }.lines(mut whole, lines, Fade { from: 128.0, to: 128.0 })
+    for half in 0..2 {
+        let b = Band { width: 8, top: half * 4, rows: 4 }
+        let part = blank(b)
+        b.dots(mut part, dots)
+        b.lines(mut part, lines, Fade { from: 128.0, to: 128.0 })
+        for i in 0..part.len() { assert part[i] == whole[half * 4 * 8 * SAMPLES + i] }
+    }
+}
+
+test "a line is one pixel wide in every direction" {
+    let b = Band { width: 40, top: 0, rows: 40 }
+    for (x, y) in [(30.0f32, 0.0f32), (0.0, 30.0), (20.0, 22.4), (28.0, 10.8)] {
+        let out = blank(b)
+        b.lines(mut out, [Line { x0: 4.0, y0: 4.5, z0: 0.0, ink0: WHITE, x1: 4.0 + x, y1: 4.5 + y, z1: 0.0, ink1: WHITE }], Fade { from: 256.0, to: 256.0 })
+        let n = painted(out)
+        assert n > 26 * SAMPLES && n < 34 * SAMPLES
+    }
+}
+
+test "inks mix and samples average" {
+    assert mix(0x000000, 0xffffff, 256) == 0xffffff
+    assert mix(0x336699, 0xffffff, 0) == 0x336699
+    let samples = [sample(0.0, WHITE), EMPTY]
+    let out: Vec<u8> = [0, 0, 0, 0]
+    resolve_row(samples, [0u8], [0.0, 0.0, 0.0], 0, mut out)
+    assert out[0] == 128 && out[1] == 128 && out[2] == 128 && out[3] == 255
+}
+
+test "a frame shows the flowers in the middle and black in the corner" {
+    provide { std.tasks.PoolTasks } {
+        let r = Renderer.new(build_scene())
+        r.draw(View { time: 0.0, yaw: 0.0, pitch: 0.0, drop: 0.0, width: 320, height: 240 }, [])
+        assert r.pixels.len() == 320 * 240 * 4
+        let lit: u64 = 0
+        for y in 60..180 { for x in 100..220 { if r.pixels[(y * 320 + x) * 4] > 60 { lit += 1 } } }
+        assert lit > 6000
+        assert r.pixels[0] == 0 && r.pixels[3] == 255
+    }
+}
+
+priv fn front(width: u64, height: u64) -> View { View { time: 0.0, yaw: 0.0, pitch: 0.0, drop: 0.0, width, height } }
+
+priv fn kind_at(flowers: [Flower], x: f32, y: f32) -> FlowerKind {
+    flowers[front(1200, 900).flower_at(flowers, x, y).to_u64()].kind
+}
+
+test "every lily can be found where it is drawn" {
+    let flowers = build_scene().flowers.clone()
+    assert kind_at(flowers, 0.38, 0.29) == .Open
+    assert kind_at(flowers, 0.61, 0.405) == .Open
+    assert kind_at(flowers, 0.39, 0.67) == .Open
+    assert kind_at(flowers, 0.67, 0.71) == .Wilting
+    assert kind_at(flowers, 0.6, 0.11) == .Bud
+    assert kind_at(flowers, 0.05, 0.95) == .None
+}
+
+priv fn height_of(scene: Cloud, ix: u8, fold: f32) -> f32 {
+    let v = front(1200, 900)
+    v.folds[ix.to_u64()] = fold
+    let grains = [g for g in scene.grains if g.flower == ix]
+    let dots = Vec.filled(grains.len(), Dot { x: 0.0, y: 0.0, half: 0.0, sample: EMPTY })
+    v.projector(scene.flowers).dots(grains, mix_paints(), mut dots)
+    let lo = std.f32.INFINITY
+    let hi = std.f32.NEG_INFINITY
+    for d in dots {
+        lo = std.f32.min(lo, d.y)
+        hi = std.f32.max(hi, d.y)
+    }
+    hi - lo
+}
+
+test "folding pulls petals together" {
+    let scene = build_scene()
+    for i in 0..scene.flowers.len() {
+        if scene.flowers[i].kind != .Open { continue }
+        assert height_of(scene, i.to_u8(), 1.0) < height_of(scene, i.to_u8(), 0.0) * 0.8
+    }
+}
+
+test "what is behind the camera is not drawn" {
+    let v = front(200, 200)
+    let g = Grain { x: 0.0, y: 0.0, z: 7.0, seed: 0.0, ink: WHITE }
+    let dots = [Dot { x: 0.0, y: 0.0, half: 9.0, sample: EMPTY }]
+    v.projector([]).dots([g], mix_paints(), mut dots)
+    assert dots[0].half == 0.0
+}
+
+priv fn seen_from(g: Grain, yaw: f32) -> (u32, f32) {
+    let v = front(200, 200)
+    v.yaw = yaw
+    let dots = [Dot { x: 0.0, y: 0.0, half: 0.0, sample: EMPTY }]
+    v.projector([]).dots([g], mix_paints(), mut dots)
+    ((dots[0].sample & 0xffffff).to_u32(), dots[0].half)
+}
+
+test "a petal has two sides, and solid things only one" {
+    let petal = Grain { x: 0.0, y: 0.0, z: 0.0, seed: 0.0, ink: petal_cell(0.6, 0.4), face_z: 127, finish: .Petal }
+    let (inner, _) = seen_from(petal, 0.0)
+    let (outer, half) = seen_from(petal, std.f32.PI)
+    // the stargazer is crimson inside and pale outside, so the outside has more green in it
+    assert (outer >> 8 & 0xff) > (inner >> 8 & 0xff) + 40
+    assert half > 0.0
+    let (_, near) = seen_from(Grain { finish: .Round, ..petal }, 0.0)
+    let (_, far) = seen_from(Grain { finish: .Round, ..petal }, std.f32.PI)
+    assert near > 0.0 && far == 0.0
+}

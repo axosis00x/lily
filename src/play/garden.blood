@@ -1,0 +1,146 @@
+namespace lily
+
+priv const RIPPLE_SPEED: f32 = 1.7
+priv const RIPPLE_STRENGTH: f32 = 0.13
+
+pub struct Garden {
+    flowers: Vec<Flower>
+    time: f32 = 0.0
+    paused: bool = false
+    camera: Camera = Camera {}
+    breeze: Breeze = Breeze {}
+    pollen: Pollen
+    folds: [Spring; 12] = [Spring {}; 12]
+    ripple: Ripple = Ripple {}
+    ripple_age: f32 = 0.0
+    /// index into `VARIETIES`, or `MIXED`
+    choice: u64 = 0
+    dress: [Dress; 12] = [Dress {}; 12]
+    glow: [Glide; 3] = [Glide {}; 3]
+    picked: u64 = 0
+    name_seconds: f32 = 0.0
+    width: u64 = 1
+    height: u64 = 1
+}
+
+pub const MIXED: u64 = 8
+priv const MIXED_GLOW: Vec3 = Vec3 { x: 0.08, y: 0.05, z: 0.1 }
+priv const SPREAD_SECONDS: f32 = 0.9
+priv const SPREAD_DELAY: f32 = 0.12
+
+pub fn Garden.new(move flowers: Vec<Flower>) -> Garden {
+    let g = Garden { flowers: move flowers, pollen: Pollen.new() }
+    g.aim_glow()
+    for i in 0..3 { g.glow[i].now = g.glow[i].target }
+    g
+}
+
+/// pausing stops the swaying, not what the hand does
+pub fn Garden.advance(mut g: Garden, dt: f32) {
+    if !g.paused { g.time += dt }
+    g.camera.advance(dt)
+    g.breeze.advance(g.view().reach(), dt)
+    g.pollen.advance(dt)
+    for i in 0..FLOWERS { g.folds[i].advance(26.0, 5.0, dt) }
+    for i in 0..FLOWERS { g.dress[i].spread = std.f32.min(g.dress[i].spread + dt / SPREAD_SECONDS, 1.0) }
+    for i in 0..3 { g.glow[i].advance(0.05, dt) }
+    g.name_seconds = std.f32.max(g.name_seconds - dt, 0.0)
+    g.ripple_age += dt
+    g.ripple.radius = g.ripple_age * RIPPLE_SPEED
+    g.ripple.strength *= std.f32.exp(-1.6 * dt)
+}
+
+pub fn Garden.view(g: Garden) -> View {
+    let (yaw, pitch) = g.camera.angles(g.time)
+    let folds: [f32; 12] = [0.0; 12]
+    for i in 0..FLOWERS { folds[i] = g.folds[i].now }
+    View {
+        time: g.time,
+        yaw,
+        pitch,
+        drop: g.camera.drop(),
+        width: g.width,
+        height: g.height,
+        folds,
+        gust: g.breeze.gust(),
+        ripple: g.ripple,
+        dress: g.dress,
+        glow: [g.glow[0].now, g.glow[1].now, g.glow[2].now],
+    }
+}
+
+pub fn Garden.click(mut g: Garden, x: f32, y: f32) {
+    g.ripple = Ripple { x, y, radius: 0.0, strength: RIPPLE_STRENGTH }
+    g.ripple_age = 0.0
+    let ix = g.view().flower_at(g.flowers, x, y).to_u64()
+    let f = g.flowers[ix]
+    match f.kind {
+        .None => {},
+        .Open => if g.is_shut(ix) { g.open(ix) } else { g.folds[ix].target = 1.0 },
+        .Wilting => g.shake(ix, 120),
+        .Bud => g.shake(ix, 180),
+    }
+}
+
+pub fn Garden.is_shut(g: Garden, ix: u64) -> bool { g.folds[ix].target == 1.0 }
+
+priv fn Garden.open(mut g: Garden, ix: u64) {
+    g.folds[ix].target = 0.0
+    g.pollen.burst(g.flowers[ix], 700)
+}
+
+priv fn Garden.shake(mut g: Garden, ix: u64, motes: u64) {
+    g.folds[ix].speed = -2.2
+    g.pollen.burst(g.flowers[ix], motes)
+}
+
+pub fn Garden.toggle_all(mut g: Garden) {
+    let any_open = false
+    for i in 0..g.flowers.len() { if g.flowers[i].kind == .Open && !g.is_shut(i) { any_open = true } }
+    for i in 0..g.flowers.len() {
+        if g.flowers[i].kind != .Open { continue }
+        if any_open { g.folds[i].target = 1.0 } else { g.open(i) }
+    }
+}
+
+pub fn Garden.choose(mut g: Garden, choice: u64) {
+    g.choice = choice % (MIXED + 1)
+    let lilies: u64 = 0
+    for i in 0..g.flowers.len() {
+        if g.flowers[i].kind != .Open { continue }
+        g.dress_up(i, if g.choice == MIXED { lilies * 3 + 2 } else { g.choice }, lilies.to_f32() * SPREAD_DELAY)
+        lilies += 1
+    }
+    g.aim_glow()
+    g.announce(g.choice)
+}
+
+pub fn Garden.recolor_at(mut g: Garden, x: f32, y: f32) {
+    let ix = g.view().flower_at(g.flowers, x, y).to_u64()
+    if g.flowers[ix].kind != .Open { return }
+    let next = (g.dress[ix].now.to_u64() + 1) % VARIETIES.len()
+    g.dress_up(ix, next, 0.0)
+    g.announce(next)
+}
+
+priv fn Garden.dress_up(mut g: Garden, ix: u64, variety: u64, delay: f32) {
+    let d = g.dress[ix]
+    g.dress[ix] = Dress { now: (variety % VARIETIES.len()).to_u8(), was: d.now, spread: -delay / SPREAD_SECONDS }
+}
+
+priv fn Garden.announce(mut g: Garden, picked: u64) {
+    g.picked = picked
+    g.name_seconds = 2.5
+}
+
+priv fn Garden.aim_glow(mut g: Garden) {
+    let c = if g.choice == MIXED { MIXED_GLOW } else { VARIETIES[g.choice].glow }
+    g.glow[0].target = c.x.to_f32()
+    g.glow[1].target = c.y.to_f32()
+    g.glow[2].target = c.z.to_f32()
+}
+
+pub fn Garden.reset(mut g: Garden) {
+    for i in 0..FLOWERS { g.folds[i].target = 0.0 }
+    g.camera.reset()
+}

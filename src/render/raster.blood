@@ -1,0 +1,195 @@
+/// each row of pixels is two sample rows, so a dot or line becomes a few unbroken runs. each band of
+/// rows is drawn by one thread, so threads never share a pixel
+namespace lily
+
+/// depth in the high half, ink in the low half, so the closer sample is the smaller number
+@inline
+pub fn sample(z: f32, ink: u32) -> u64 { depth_key(z) << 32 | ink.to_u64() }
+
+@inline
+priv fn depth_key(z: f32) -> u64 { ((low(high(z, -1.0), 0.9999) + 1.0) * 1073741824.0).to_u64() }
+
+priv const DEPTH_BITS: u64 = 0xffff_ffff_0000_0000
+/// black, at the greatest depth. only empty samples have the top bit set
+pub const EMPTY: u64 = 0x8000_0000_0000_0000
+
+pub const SAMPLES: u64 = 2
+priv const SAMPLE_X: [f32; 2] = [0.25, 0.75]
+priv const SAMPLE_TOP: f32 = 0.25
+priv const SAMPLE_GAP: f32 = 0.5
+
+@derive(Copy) pub struct Band { width: u64, top: u64, rows: u64 }
+
+/// unlike `std.f32.min` and `max` these ignore NaN, which saves a good part of the frame
+@inline
+priv fn low(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+@inline
+priv fn high(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline
+priv fn index_from(x: f32, limit: f32) -> u64 { std.f32.ceil(low(high(x, 0.0), limit)).to_u32().to_u64() }
+
+@inline
+priv fn Band.sample_row(b: Band, y: f32) -> u64 {
+    index_from((y - b.top.to_f32() - SAMPLE_TOP) / SAMPLE_GAP, (b.rows * SAMPLES).to_f32())
+}
+
+@inline
+pub fn Band.touches(b: Band, top: f32, bottom: f32) -> bool {
+    bottom > b.top.to_f32() && top < (b.top + b.rows).to_f32()
+}
+
+@overflow(wrap)
+pub fn Band.dots(b: Band, mut out: [u64], dots: [Dot]) {
+    let limit: f32 = b.width.to_f32()
+    for d in dots {
+        let first = b.sample_row(d.y - d.half)
+        let end = b.sample_row(d.y + d.half)
+        if first >= end { continue }
+        // always writing `reach` samples, the last one maybe blank, spares the cpu a guess per row
+        let reach = std.f32.ceil(d.half * 2.0).to_u32().to_u64()
+        let left = d.x - d.half
+        if left < 1.0 || left + reach.to_f32() + 1.0 >= limit {
+            b.dot_at_edge(mut out, d, first, end)
+            continue
+        }
+        let from: [u64; 2] = [0; 2]
+        let last: [u64; 2] = [0; 2]
+        for k in 0..SAMPLES {
+            from[k] = std.f32.ceil(left - SAMPLE_X[k]).to_u32().to_u64()
+            let to = std.f32.ceil(d.x + d.half - SAMPLE_X[k]).to_u32().to_u64()
+            last[k] = if to - from[k] < reach { EMPTY } else { d.sample }
+        }
+        let at = first * b.width
+        for row in first..end {
+            let k = row % SAMPLES
+            let i = at + from[k]
+            for n in i..i + reach - 1 { out[n] = std.num.min(out[n], d.sample) }
+            out[i + reach - 1] = std.num.min(out[i + reach - 1], last[k])
+            at += b.width
+        }
+    }
+}
+
+priv fn Band.dot_at_edge(b: Band, mut out: [u64], d: Dot, first: u64, end: u64) {
+    let limit: f32 = b.width.to_f32()
+    for row in first..end {
+        let x = d.x - SAMPLE_X[row % SAMPLES]
+        let at = row * b.width
+        for i in at + index_from(x - d.half, limit)..at + index_from(x + d.half, limit) {
+            out[i] = std.num.min(out[i], d.sample)
+        }
+    }
+}
+
+@derive(Copy) pub struct Fade { from: f32, to: f32 }
+
+pub fn Band.lines(b: Band, mut out: [u64], lines: [Line], fade: Fade) {
+    for l in lines {
+        if b.touches(low(l.y0, l.y1) - 0.5, high(l.y0, l.y1) + 0.5) { b.line(mut out, l, fade) }
+    }
+}
+
+@overflow(wrap)
+priv fn Band.line(b: Band, mut out: [u64], l: Line, fade: Fade) {
+    let dx = l.x1 - l.x0
+    let dy = l.y1 - l.y0
+    let len = std.f32.sqrt(dx * dx + dy * dy)
+    if len < 0.001 { return }
+    let ux = off_zero(dx / len)
+    let uy = off_zero(dy / len)
+    let half_across = 0.5 / std.f32.abs(uy)
+    let half_along = 0.5 * len / std.f32.abs(ux)
+    let slope = ux / uy
+    let per_ux = 1.0 / ux
+    let per_len = 1.0 / len
+    let limit: f32 = b.width.to_f32()
+    let plain = l.ink0 == l.ink1 && fade.from == fade.to
+    let first = b.sample_row(low(l.y0, l.y1) - 0.5)
+    let end = b.sample_row(high(l.y0, l.y1) + 0.5)
+    for row in first..end {
+        let left = l.x0 - SAMPLE_X[row % SAMPLES]
+        let y = b.top.to_f32() + SAMPLE_TOP + row.to_f32() * SAMPLE_GAP - l.y0
+        let across = y * slope
+        let along = (0.5 * len - y * uy) * per_ux
+        let from = index_from(left + high(across - half_across, along - half_along), limit)
+        let to = index_from(left + low(across + half_across, along + half_along), limit)
+        if from >= to { continue }
+
+        let t0 = clamp_unit(((from.to_f32() - left) * ux + y * uy) * per_len)
+        let t1 = clamp_unit(((to.to_f32() - left) * ux + y * uy) * per_len)
+        let at = row * b.width
+        if plain {
+            let z = low(l.z0 + (l.z1 - l.z0) * t0, l.z0 + (l.z1 - l.z0) * t1)
+            blend_run(mut out[at + from..at + to], sample(z, 0), l.ink0, fade.from.to_u32())
+        } else {
+            blend_ramp(mut out[at + from..at + to], l, fade, t0, (t1 - t0) / (to - from).to_f32())
+        }
+    }
+}
+
+@inline
+priv fn off_zero(x: f32) -> f32 { if std.f32.abs(x) < 0.00001 { 0.00001 } else { x } }
+
+@inline
+priv fn clamp_unit(t: f32) -> f32 { low(high(t, 0.0), 1.0) }
+
+@overflow(wrap)
+priv fn blend_run(mut run: [u64], nearest: u64, ink: u32, alpha: u32) {
+    for i in 0..run.len() {
+        let s = run[i]
+        let mixed = s & DEPTH_BITS | mix(s, ink.to_u64(), alpha.to_u64())
+        run[i] = if nearest <= s { mixed } else { s }
+    }
+}
+
+@overflow(wrap)
+priv fn blend_ramp(mut run: [u64], l: Line, fade: Fade, t: f32, step: f32) {
+    let at = t
+    for i in 0..run.len() {
+        let s = run[i]
+        if sample(l.z0 + (l.z1 - l.z0) * at, 0) <= s {
+            let ink = mix(l.ink0.to_u64(), l.ink1.to_u64(), (at * 256.0).to_u32().to_u64())
+            let alpha = (fade.from + (fade.to - fade.from) * at).to_u32().to_u64()
+            run[i] = s & DEPTH_BITS | mix(s, ink, alpha)
+        }
+        at += step
+    }
+}
+
+/// `t` is out of 256. `a` may be a whole sample: its depth is ignored
+@inline @overflow(wrap)
+priv fn mix(a: u64, b: u64, t: u64) -> u64 {
+    let s = 256 - t
+    let rb = ((a & 0xff00ff) * s + (b & 0xff00ff) * t + 0x800080) >> 8 & 0xff00ff
+    let g = ((a & 0x00ff00) * s + (b & 0x00ff00) * t + 0x008000) >> 8 & 0x00ff00
+    rb | g
+}
+
+@overflow(wrap)
+pub fn resolve_row(samples: [u64], halo: [u8], glow: [f32; 3], row: u64, mut out: [u8]) {
+    let width = out.len() / 4
+    let upper = samples[0..width]
+    let lower = samples[width..width * 2]
+    // up to 255 times 255, for each of the two samples
+    let glow_r: u64 = (glow[0] * 255.0).to_u32().to_u64()
+    let glow_g: u64 = (glow[1] * 255.0).to_u32().to_u64()
+    let glow_b: u64 = (glow[2] * 255.0).to_u32().to_u64()
+    let noise = (row + 1) * 2654435761 & 0xffff_ffff
+    for x in 0..width {
+        let rb = (upper[x] & 0xff00ff) + (lower[x] & 0xff00ff) + 0x010001
+        let g = (upper[x] & 0x00ff00) + (lower[x] & 0x00ff00) + 0x000100
+        let bare = (upper[x] >> 63) + (lower[x] >> 63)
+        // such dark shades would show as rings, so the rounding is random
+        noise = noise * 1664525 + 1013904223 & 0xffff_ffff
+        let k = halo[x].to_u64() * bare
+        let grit = noise >> 16 & 0x1ff
+        out[x * 4] = to_byte((rb >> 1 & 0xff) + (k * glow_r + grit >> 9))
+        out[x * 4 + 1] = to_byte((g >> 9) + (k * glow_g + grit >> 9))
+        out[x * 4 + 2] = to_byte((rb >> 17) + (k * glow_b + grit >> 9))
+        out[x * 4 + 3] = 255
+    }
+}
+
+@inline
+priv fn to_byte(x: u64) -> u8 { (if x > 255 { 255 } else { x }).to_u8() }

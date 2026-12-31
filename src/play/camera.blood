@@ -1,0 +1,74 @@
+namespace lily
+
+priv const SCROLL_DROP: f32 = 1.1
+priv const SCROLL_TURN: f32 = 0.35
+/// in window heights of wheel movement
+priv const SCROLL_PAGES: f32 = 2.0
+priv const POINTER_EASE: f32 = 0.05
+priv const SCROLL_EASE: f32 = 0.08
+/// radians across the whole window
+priv const DRAG_TURN: f32 = 4.0
+priv const DRAG_TILT: f32 = 1.6
+/// radians per second
+priv const TURN_SPEED: f32 = 0.35
+priv const MOST_TILT: f32 = 0.6
+
+@derive(Copy)
+pub struct Camera {
+    pointer_x: Glide = Glide {}
+    pointer_y: Glide = Glide {}
+    scroll: Glide = Glide {}
+    spin: f32 = 0.0
+    spin_speed: f32 = 0.0
+    tilt: Glide = Glide {}
+    held: bool = false
+    turning: bool = false
+    turn_speed: Glide = Glide {}
+}
+
+pub fn Camera.point_at(mut c: Camera, x: f32, y: f32) {
+    c.pointer_x.target = x * 2.0 - 1.0
+    c.pointer_y.target = y * 2.0 - 1.0
+}
+
+pub fn Camera.scroll_by(mut c: Camera, pages: f32) {
+    c.scroll.target = std.f32.clamp(c.scroll.target + pages / SCROLL_PAGES, 0.0, 1.0)
+}
+
+pub fn Camera.drag(mut c: Camera, dx: f32, dy: f32, dt: f32) {
+    let turn = dx * DRAG_TURN
+    c.spin += turn
+    c.spin_speed = c.spin_speed * 0.6 + turn / std.f32.max(dt, 0.004) * 0.4
+    c.tilt.target = std.f32.clamp(c.tilt.target + dy * DRAG_TILT, -MOST_TILT, MOST_TILT)
+}
+
+/// turns the short way round
+pub fn Camera.reset(mut c: Camera) {
+    c.spin -= std.f32.round(c.spin / std.f32.TAU) * std.f32.TAU
+    c.spin_speed = 0.0 - c.spin * 2.0
+    c.turning = false
+    c.turn_speed = Glide {}
+    c.tilt.target = 0.0
+    c.scroll.target = 0.0
+}
+
+pub fn Camera.advance(mut c: Camera, dt: f32) {
+    c.pointer_x.advance(POINTER_EASE, dt)
+    c.pointer_y.advance(POINTER_EASE, dt)
+    c.scroll.advance(SCROLL_EASE, dt)
+    c.tilt.advance(0.15, dt)
+    c.turn_speed.target = if c.turning && !c.held { TURN_SPEED } else { 0.0 }
+    c.turn_speed.advance(0.04, dt)
+    c.spin += c.turn_speed.now * dt
+    if !c.held { c.spin += c.spin_speed * dt }
+    // holding still for a moment before letting go stops the spin
+    c.spin_speed *= std.f32.exp((if c.held { -12.0 } else { -2.0 }) * dt)
+}
+
+pub fn Camera.angles(c: Camera, time: f32) -> (f32, f32) {
+    let yaw = std.f32.sin(time * 0.23) * 0.1 + c.pointer_x.now * 0.28 + c.scroll.now * SCROLL_TURN + c.spin
+    let pitch = std.f32.sin(time * 0.17 + 1.0) * 0.04 + c.pointer_y.now * 0.16 + c.tilt.now
+    (yaw, pitch)
+}
+
+pub fn Camera.drop(c: Camera) -> f32 { c.scroll.now * SCROLL_DROP }

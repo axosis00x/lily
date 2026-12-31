@@ -1,0 +1,189 @@
+namespace lily
+
+@derive(Copy)
+pub struct Variety {
+    body: Vec3
+    blush: Vec3
+    margin: Vec3
+    margin_width: f64
+    rib: Vec3
+    rib_width: f64
+    rib_strength: f64
+    throat: Vec3
+    spot: Vec3
+    spotted: f64
+    back: Vec3
+    ridge: Vec3
+    hair_root: Vec3
+    hair_tip: Vec3
+    glow: Vec3
+}
+
+/// in the order of `VARIETIES`, then the mixed bouquet
+pub const NAMES: [str; 9] = ["Stargazer", "Casa Blanca", "Tiger", "Gold Band", "Coral Sunset", "Night Rider", "Violet Dusk", "Moonlight", "Mixed Bouquet"]
+
+pub const VARIETIES: [Variety; 8] = [
+    // stargazer
+    Variety {
+        body: Vec3 { x: 0.86, y: 0.03, z: 0.27 },
+        blush: Vec3 { x: 0.98, y: 0.24, z: 0.48 },
+        margin: Vec3 { x: 1.0, y: 0.9, z: 0.94 },
+        margin_width: 0.24,
+        rib: Vec3 { x: 0.55, y: 0.0, z: 0.17 },
+        rib_width: 0.13,
+        rib_strength: 0.6,
+        throat: Vec3 { x: 0.86, y: 0.86, z: 0.24 },
+        spot: Vec3 { x: 0.36, y: 0.0, z: 0.11 },
+        spotted: 0.9,
+        back: Vec3 { x: 0.96, y: 0.42, z: 0.61 },
+        ridge: Vec3 { x: 0.6, y: 0.72, z: 0.36 },
+        hair_root: Vec3 { x: 0.98, y: 0.76, z: 0.85 },
+        hair_tip: Vec3 { x: 1.0, y: 0.95, z: 0.97 },
+        glow: Vec3 { x: 0.15, y: 0.025, z: 0.085 },
+    },
+    // casa blanca
+    Variety {
+        body: Vec3 { x: 0.97, y: 0.95, z: 0.9 },
+        blush: Vec3 { x: 0.95, y: 0.95, z: 0.95 },
+        margin: Vec3 { x: 1.0, y: 1.0, z: 1.0 },
+        margin_width: 0.2,
+        rib: Vec3 { x: 0.72, y: 0.84, z: 0.5 },
+        rib_width: 0.16,
+        rib_strength: 0.65,
+        throat: Vec3 { x: 0.58, y: 0.78, z: 0.26 },
+        spot: Vec3 { x: 0.9, y: 0.88, z: 0.8 },
+        spotted: 0.0,
+        back: Vec3 { x: 0.9, y: 0.93, z: 0.84 },
+        ridge: Vec3 { x: 0.55, y: 0.72, z: 0.38 },
+        hair_root: Vec3 { x: 0.92, y: 0.95, z: 0.9 },
+        hair_tip: Vec3 { x: 1.0, y: 1.0, z: 1.0 },
+        glow: Vec3 { x: 0.045, y: 0.09, z: 0.075 },
+    },
+    // tiger
+    Variety {
+        body: Vec3 { x: 0.97, y: 0.33, z: 0.03 },
+        blush: Vec3 { x: 1.0, y: 0.52, z: 0.09 },
+        margin: Vec3 { x: 1.0, y: 0.72, z: 0.3 },
+        margin_width: 0.2,
+        rib: Vec3 { x: 0.78, y: 0.18, z: 0.02 },
+        rib_width: 0.12,
+        rib_strength: 0.6,
+        throat: Vec3 { x: 0.98, y: 0.72, z: 0.14 },
+        spot: Vec3 { x: 0.2, y: 0.03, z: 0.03 },
+        spotted: 1.0,
+        back: Vec3 { x: 0.96, y: 0.56, z: 0.26 },
+        ridge: Vec3 { x: 0.62, y: 0.6, z: 0.24 },
+        hair_root: Vec3 { x: 1.0, y: 0.68, z: 0.34 },
+        hair_tip: Vec3 { x: 1.0, y: 0.9, z: 0.7 },
+        glow: Vec3 { x: 0.14, y: 0.055, z: 0.02 },
+    },
+    // gold band
+    Variety {
+        body: Vec3 { x: 0.99, y: 0.95, z: 0.88 },
+        blush: Vec3 { x: 1.0, y: 0.96, z: 0.92 },
+        margin: Vec3 { x: 1.0, y: 1.0, z: 0.98 },
+        margin_width: 0.2,
+        rib: Vec3 { x: 1.0, y: 0.72, z: 0.06 },
+        rib_width: 0.34,
+        rib_strength: 1.0,
+        throat: Vec3 { x: 0.96, y: 0.82, z: 0.16 },
+        spot: Vec3 { x: 0.72, y: 0.12, z: 0.14 },
+        spotted: 0.85,
+        back: Vec3 { x: 0.96, y: 0.9, z: 0.8 },
+        ridge: Vec3 { x: 0.86, y: 0.72, z: 0.3 },
+        hair_root: Vec3 { x: 1.0, y: 0.92, z: 0.74 },
+        hair_tip: Vec3 { x: 1.0, y: 1.0, z: 0.95 },
+        glow: Vec3 { x: 0.11, y: 0.08, z: 0.025 },
+    },
+    // coral sunset
+    Variety {
+        body: Vec3 { x: 0.98, y: 0.29, z: 0.3 },
+        blush: Vec3 { x: 1.0, y: 0.52, z: 0.38 },
+        margin: Vec3 { x: 1.0, y: 0.86, z: 0.66 },
+        margin_width: 0.42,
+        rib: Vec3 { x: 0.86, y: 0.12, z: 0.3 },
+        rib_width: 0.18,
+        rib_strength: 0.6,
+        throat: Vec3 { x: 1.0, y: 0.8, z: 0.22 },
+        spot: Vec3 { x: 0.62, y: 0.05, z: 0.16 },
+        spotted: 0.5,
+        back: Vec3 { x: 1.0, y: 0.68, z: 0.55 },
+        ridge: Vec3 { x: 0.8, y: 0.66, z: 0.36 },
+        hair_root: Vec3 { x: 1.0, y: 0.8, z: 0.66 },
+        hair_tip: Vec3 { x: 1.0, y: 0.96, z: 0.88 },
+        glow: Vec3 { x: 0.15, y: 0.045, z: 0.06 },
+    },
+    // night rider
+    Variety {
+        body: Vec3 { x: 0.36, y: 0.01, z: 0.09 },
+        blush: Vec3 { x: 0.58, y: 0.02, z: 0.16 },
+        margin: Vec3 { x: 0.86, y: 0.16, z: 0.32 },
+        margin_width: 0.16,
+        rib: Vec3 { x: 0.2, y: 0.0, z: 0.06 },
+        rib_width: 0.2,
+        rib_strength: 0.7,
+        throat: Vec3 { x: 0.74, y: 0.5, z: 0.12 },
+        spot: Vec3 { x: 0.1, y: 0.0, z: 0.03 },
+        spotted: 0.8,
+        back: Vec3 { x: 0.6, y: 0.16, z: 0.28 },
+        ridge: Vec3 { x: 0.42, y: 0.4, z: 0.2 },
+        hair_root: Vec3 { x: 0.72, y: 0.24, z: 0.38 },
+        hair_tip: Vec3 { x: 0.98, y: 0.68, z: 0.76 },
+        glow: Vec3 { x: 0.12, y: 0.015, z: 0.05 },
+    },
+    // violet dusk
+    Variety {
+        body: Vec3 { x: 0.46, y: 0.1, z: 0.74 },
+        blush: Vec3 { x: 0.86, y: 0.32, z: 0.82 },
+        margin: Vec3 { x: 1.0, y: 0.82, z: 0.74 },
+        margin_width: 0.34,
+        rib: Vec3 { x: 0.28, y: 0.03, z: 0.52 },
+        rib_width: 0.15,
+        rib_strength: 0.65,
+        throat: Vec3 { x: 1.0, y: 0.8, z: 0.3 },
+        spot: Vec3 { x: 0.2, y: 0.01, z: 0.36 },
+        spotted: 0.85,
+        back: Vec3 { x: 0.8, y: 0.58, z: 0.9 },
+        ridge: Vec3 { x: 0.56, y: 0.6, z: 0.5 },
+        hair_root: Vec3 { x: 0.92, y: 0.72, z: 0.92 },
+        hair_tip: Vec3 { x: 1.0, y: 0.93, z: 0.95 },
+        glow: Vec3 { x: 0.085, y: 0.03, z: 0.15 },
+    },
+    // moonlight
+    Variety {
+        body: Vec3 { x: 0.1, y: 0.2, z: 0.82 },
+        blush: Vec3 { x: 0.2, y: 0.56, z: 0.98 },
+        margin: Vec3 { x: 0.78, y: 0.97, z: 1.0 },
+        margin_width: 0.3,
+        rib: Vec3 { x: 0.06, y: 0.07, z: 0.5 },
+        rib_width: 0.15,
+        rib_strength: 0.7,
+        throat: Vec3 { x: 0.62, y: 0.98, z: 0.82 },
+        spot: Vec3 { x: 0.03, y: 0.03, z: 0.34 },
+        spotted: 0.8,
+        back: Vec3 { x: 0.48, y: 0.72, z: 0.97 },
+        ridge: Vec3 { x: 0.3, y: 0.66, z: 0.68 },
+        hair_root: Vec3 { x: 0.62, y: 0.85, z: 1.0 },
+        hair_tip: Vec3 { x: 0.93, y: 1.0, z: 1.0 },
+        glow: Vec3 { x: 0.02, y: 0.065, z: 0.16 },
+    },
+]
+
+pub fn Variety.inner(v: Variety, u: f64, edge: f64) -> Vec3 {
+    let c = v.body.mix(v.blush, smooth(0.2, 0.85, edge))
+    let stripe = (1.0 - smooth(0.3, 1.0, edge / (v.rib_width * (1.25 - 0.8 * u)))) * smooth(0.1, 0.3, u)
+    c = c.mix(v.rib, stripe * v.rib_strength)
+    let rim = smooth(1.0 - v.margin_width, 1.0, edge)
+    c = c.mix(v.margin, std.f64.max(rim, smooth(0.86, 1.0, u) * 0.6))
+    let throat = (1.0 - smooth(0.1, 0.46, u)) * (1.0 - smooth(0.08, 0.34 + 0.3 * (1.0 - u), edge))
+    c.mix(v.throat, throat)
+}
+
+pub fn Variety.inner_spot(v: Variety, u: f64, edge: f64) -> Vec3 { v.inner(u, edge).mix(v.spot, v.spotted) }
+
+pub fn Variety.outer(v: Variety, u: f64, edge: f64) -> Vec3 {
+    let c = v.back.mix(v.body, 0.22 * smooth(0.1, 0.6, u) * (1.0 - edge))
+    c = c.mix(v.ridge, (1.0 - smooth(0.0, 0.3, edge)) * (0.85 - 0.45 * u))
+    c = c.mix(v.ridge, 0.7 * (1.0 - smooth(0.0, 0.25, u)))
+    c.mix(v.margin, smooth(0.8, 1.0, edge) * 0.7)
+}

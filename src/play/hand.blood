@@ -1,0 +1,40 @@
+namespace lily
+
+/// a press that moves less than this many points is a click
+priv const CLICK_SLOP: f32 = 5.0
+
+@derive(Copy) pub struct Touch { x: f32, y: f32, part_x: f32, part_y: f32, time_ns: u64 }
+
+@derive(Copy)
+pub enum Hand { Free, Pressed { from: Touch }, Dragging { last: Touch } }
+
+pub fn Garden.press(mut g: Garden, mut hand: Hand, t: Touch) {
+    hand = .Pressed { from: t }
+    g.camera.held = true
+}
+
+pub fn Garden.move_to(mut g: Garden, mut hand: Hand, t: Touch) {
+    match hand {
+        .Free => {
+            g.camera.point_at(t.part_x, t.part_y)
+            g.breeze.point_at(t.part_x, t.part_y)
+        },
+        .Pressed { from } => if std.f32.hypot(t.x - from.x, t.y - from.y) >= CLICK_SLOP { hand = .Dragging { last: t } },
+        .Dragging { last } => {
+            let dt: f32 = (std.num.max(t.time_ns, last.time_ns) - last.time_ns).to_f32() / 1000000000.0
+            g.camera.drag(t.part_x - last.part_x, t.part_y - last.part_y, dt)
+            hand = .Dragging { last: t }
+        },
+    }
+}
+
+pub fn Garden.release(mut g: Garden, mut hand: Hand, t: Touch) {
+    if hand is .Pressed { .. } { g.click(t.part_x, t.part_y) }
+    g.let_go(mut hand)
+}
+
+pub fn Garden.let_go(mut g: Garden, mut hand: Hand) {
+    hand = .Free
+    g.camera.held = false
+    g.breeze.leave()
+}

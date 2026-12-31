@@ -1,0 +1,153 @@
+namespace lily
+
+pub struct Renderer {
+    /// sorted into thin strips, so neighbors here are neighbors on screen. that keeps each group within
+    /// a few bands, and its samples in the cache
+    grains: Vec<Grain>
+    flowers: Vec<Flower>
+    paints: Vec<u32>
+    hairs: Vec<Strand>
+    threads: Vec<Strand>
+    dots: Vec<Dot>
+    motes: Vec<Dot> = []
+    spans: Vec<Span>
+    hair_lines: Vec<Line>
+    thread_lines: Vec<Line>
+    width: u64 = 0
+    height: u64 = 0
+    halo: Vec<u8> = []
+    pixels: Vec<u8> = []
+}
+
+@derive(Copy) priv struct Span { top: f32, bottom: f32 }
+
+priv const CHUNK: u64 = 4096
+priv const GROUP: u64 = 128
+priv const STRIP_HEIGHT: f32 = 0.03
+/// small bands share out the crowded middle of the picture evenly
+priv const BAND_ROWS: u64 = 16
+priv const HAIR_BIAS: f32 = 0.004
+priv const HAIR_FADE: Fade = Fade { from: 179.2, to: 98.56 }
+priv const THREAD_FADE: Fade = Fade { from: 32.0, to: 32.0 }
+
+priv const NO_DOT: Dot = Dot { x: 0.0, y: 0.0, half: 0.0, sample: EMPTY }
+
+pub fn Renderer.new(move scene: Cloud) -> Renderer {
+    let Cloud { grains, hairs, threads, flowers, .. } = move scene
+    grains.sort_by(in_strips)
+    let line = Line { x0: 0.0, y0: 0.0, z0: 0.0, ink0: 0, x1: 0.0, y1: 0.0, z1: 0.0, ink1: 0 }
+    Renderer {
+        dots: Vec.filled(grains.len(), NO_DOT),
+        spans: Vec.filled((grains.len() + GROUP - 1) / GROUP, Span { top: 0.0, bottom: 0.0 }),
+        hair_lines: Vec.filled(hairs.len(), line),
+        thread_lines: Vec.filled(threads.len(), line),
+        grains: move grains,
+        flowers: move flowers,
+        paints: mix_paints(),
+        hairs: move hairs,
+        threads: move threads,
+    }
+}
+
+priv fn in_strips(a: Grain, b: Grain) -> Ordering {
+    let below = strip_of(a).cmp(strip_of(b))
+    if below != .Equal { below } else if a.x < b.x { .Less } else if a.x > b.x { .Greater } else { .Equal }
+}
+
+priv fn strip_of(g: Grain) -> i32 { std.f32.floor(-g.y / STRIP_HEIGHT).to_i32() }
+
+pub fn Renderer.draw(mut r: Renderer, view: View, pollen: [Mote]) needs { std.tasks.Tasks } {
+    r.resize(view.width, view.height)
+    let p = view.projector(r.flowers)
+    r.project(p)
+    r.scatter(p, pollen)
+    r.paint(view.glow)
+}
+
+priv fn Renderer.resize(mut r: Renderer, width: u64, height: u64) {
+    if r.width == width && r.height == height { return }
+    r.width = width
+    r.height = height
+    r.pixels = Vec.filled(width * height * 4, 0u8)
+    r.halo = halo(width, height)
+}
+
+priv fn Renderer.project(mut r: Renderer, p: Projector) needs { std.tasks.Tasks } {
+    let grains = r.grains.view_of()
+    let paints = r.paints.view_of()
+    std.tasks.par_for_chunks_mut(mut r.dots, CHUNK, |ix, mut out| {
+        p.dots(grains[ix * CHUNK..ix * CHUNK + out.len()], paints, mut out)
+    })
+    let dots = r.dots.view_of()
+    std.tasks.par_for_chunks_mut(mut r.spans, CHUNK / GROUP, |ix, mut out| {
+        for i in 0..out.len() { out[i] = span_of(group_of(dots, ix * CHUNK / GROUP + i)) }
+    })
+    project_strands(mut r.thread_lines, r.threads, p, 0.0, true, paints)
+    project_strands(mut r.hair_lines, r.hairs, p, HAIR_BIAS, false, paints)
+}
+
+priv fn Renderer.scatter(mut r: Renderer, p: Projector, pollen: [Mote]) {
+    r.motes.clear()
+    if pollen.len() == 0 { return }
+    let grains = [m.grain for m in pollen]
+    for _ in pollen { r.motes.push(NO_DOT) }
+    p.dots(grains, r.paints, mut r.motes)
+    for i in 0..pollen.len() { r.motes[i].half *= pollen[i].size() }
+}
+
+priv fn project_strands(mut lines: Vec<Line>, strands: [Strand], p: Projector, bias: f32, loose: bool, paints: [u32]) needs { std.tasks.Tasks } {
+    std.tasks.par_for_chunks_mut(mut lines, CHUNK, |ix, mut out| {
+        p.lines(strands[ix * CHUNK..ix * CHUNK + out.len()], bias, loose, paints, mut out)
+    })
+}
+
+priv fn halo(width: u64, height: u64) -> Vec<u8> {
+    let out = Vec.filled(width * height, 0u8)
+    let reach = std.f32.min(width.to_f32(), height.to_f32()) * 0.75
+    for y in 0..height {
+        let dy = (y.to_f32() - height.to_f32() * 0.46) / reach
+        for x in 0..width {
+            let dx = (x.to_f32() - width.to_f32() * 0.5) / reach
+            let k = std.f32.max(1.0 - dx * dx - dy * dy, 0.0)
+            out[y * width + x] = (k * k * 255.0).to_u8()
+        }
+    }
+    out
+}
+
+priv fn group_of(dots: [Dot], ix: u64) -> [Dot] { dots[ix * GROUP..std.num.min((ix + 1) * GROUP, dots.len())] }
+
+priv fn span_of(dots: [Dot]) -> Span {
+    let s = Span { top: std.f32.INFINITY, bottom: std.f32.NEG_INFINITY }
+    for d in dots {
+        s.top = std.f32.min(s.top, d.y - d.half)
+        s.bottom = std.f32.max(s.bottom, d.y + d.half)
+    }
+    s
+}
+
+priv fn Renderer.paint(mut r: Renderer, glow: [f32; 3]) needs { std.tasks.Tasks } {
+    let width = r.width
+    let dots = r.dots.view_of()
+    let motes = r.motes.view_of()
+    let spans = r.spans.view_of()
+    let threads = r.thread_lines.view_of()
+    let hairs = r.hair_lines.view_of()
+    let halo = r.halo.view_of()
+    std.tasks.par_for_chunks_mut(mut r.pixels, width * BAND_ROWS * 4, |ix, mut out| {
+        let band = Band { width, top: ix * BAND_ROWS, rows: out.len() / (width * 4) }
+        let samples = Vec.filled(width * band.rows * SAMPLES, EMPTY)
+        for i in 0..spans.len() {
+            if band.touches(spans[i].top, spans[i].bottom) { band.dots(mut samples, group_of(dots, i)) }
+        }
+        band.dots(mut samples, motes)
+        band.lines(mut samples, threads, THREAD_FADE)
+        band.lines(mut samples, hairs, HAIR_FADE)
+        for y in 0..band.rows {
+            let from = y * width * SAMPLES
+            let row = band.top + y
+            let line = samples.view_of()[from..from + width * SAMPLES]
+            resolve_row(line, halo[row * width..(row + 1) * width], glow, row, mut out[y * width * 4..(y + 1) * width * 4])
+        }
+    })
+}

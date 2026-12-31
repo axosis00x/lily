@@ -1,0 +1,81 @@
+namespace lily
+
+priv fn draw_main(s: State, mut v: ui.View<Msg>) { draw(ui.app.MAIN, s, mut v) }
+priv fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    update(mut s, msg)
+    move cmds
+}
+
+priv const LILY: (f32, f32) = (740.0, 365.0)
+
+priv fn opened() -> State {
+    let s = State { garden: Garden.new(build_scene().flowers.clone()) }
+    s.garden.width = 1200
+    s.garden.height = 900
+    s
+}
+
+test "pointer, wheel and keys reach the garden" {
+    let s = opened()
+    let w = ui.Scene.open<Msg>(32, 1200.0, 900.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_main)
+
+    w.input_with(mut s, .Move { x: 900.0, y: 225.0 }, draw_main, on)
+    assert s.garden.camera.pointer_x.target == 0.5
+    assert s.garden.camera.pointer_y.target == -0.5
+    w.input_with(mut s, .Wheel { x: 900.0, y: 225.0, dy: 450.0 }, draw_main, on)
+    assert s.garden.camera.scroll.target == 0.25
+
+    w.input_with(mut s, .Key { key: .Space }, draw_main, on)
+    assert s.garden.paused
+    w.input_with(mut s, .Key { key: .Char { ch: 'c' } }, draw_main, on)
+    assert s.garden.choice == 1
+    w.input_with(mut s, .Key { key: .Char { ch: '9' } }, draw_main, on)
+    assert s.garden.choice == MIXED
+    w.input_with(mut s, .Key { key: .Char { ch: 't' } }, draw_main, on)
+    assert s.garden.camera.turning
+    w.input_with(mut s, .Key { key: .Char { ch: 'h' } }, draw_main, on)
+    assert s.help == .Hidden
+    w.input_with(mut s, .Key { key: .Char { ch: 'f' } }, draw_main, on)
+    let shut: u64 = 0
+    for f in s.garden.folds { if f.target == 1.0 { shut += 1 } }
+    assert shut == 6
+    w.input_with(mut s, .Key { key: .Char { ch: 'r' } }, draw_main, on)
+    for f in s.garden.folds { assert f.target == 0.0 }
+}
+
+test "a click folds a lily and a drag spins without folding" {
+    let s = opened()
+    let w = ui.Scene.open<Msg>(32, 1200.0, 900.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_main)
+    let (x, y) = LILY
+
+    w.input_with(mut s, .Down { x, y }, draw_main, on)
+    w.input_with(mut s, .Move { x: x + 200.0, y }, draw_main, on)
+    w.input_with(mut s, .Move { x: x + 260.0, y }, draw_main, on)
+    w.input_with(mut s, .Up { x: x + 260.0, y }, draw_main, on)
+    assert s.garden.camera.spin > 0.1
+    for f in s.garden.folds { assert f.target == 0.0 }
+
+    s.garden.camera = Camera {}
+    w.input_with(mut s, .Down { x, y }, draw_main, on)
+    w.input_with(mut s, .Up { x, y }, draw_main, on)
+    let shut: u64 = 0
+    for f in s.garden.folds { if f.target == 1.0 { shut += 1 } }
+    assert shut == 1
+
+    // scenes have no right button, so this skips the window
+    update(mut s, .Recolor { at: Touch { x, y, part_x: x / 1200.0, part_y: y / 900.0, time_ns: 0 } })
+    let recolored: u64 = 0
+    for d in s.garden.dress { if d.now != 0 { recolored += 1 } }
+    assert recolored == 1
+    for f in s.garden.folds { if f.target == 1.0 { shut -= 1 } }
+    assert shut == 0
+}
+
+test "the picture is at most two pixels per point" {
+    assert pixel_size(ui.WindowInfo { w: 100.0, h: 50.0, scale: 1.5 }) == (150, 75)
+    assert pixel_size(ui.WindowInfo { w: 100.0, h: 50.0, scale: 3.0 }) == (200, 100)
+}

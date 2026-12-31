@@ -1,0 +1,50 @@
+namespace lily
+
+priv const PUSH: f32 = 0.09
+priv const MOST: f32 = 0.3
+
+@derive(Copy)
+pub struct Breeze {
+    pointer: Option<(f32, f32)> = .None
+    x: Glide = Glide {}
+    y: Glide = Glide {}
+    push_x: Spring = Spring {}
+    push_y: Spring = Spring {}
+    moved_x: f32 = 0.0
+    moved_y: f32 = 0.0
+}
+
+pub fn Breeze.point_at(mut b: Breeze, x: f32, y: f32) {
+    if b.pointer is .Some((old_x, old_y)) {
+        b.moved_x += x - old_x
+        b.moved_y += y - old_y
+    } else {
+        b.x.now = x
+        b.y.now = y
+    }
+    b.pointer = .Some((x, y))
+    b.x.target = x
+    b.y.target = y
+}
+
+/// where the pointer comes back says nothing about its speed
+pub fn Breeze.leave(mut b: Breeze) { b.pointer = .None }
+
+pub fn Breeze.advance(mut b: Breeze, reach: (f32, f32), dt: f32) {
+    if dt <= 0.0 { return }
+    // heights count down in the window, and up in the scene
+    let x = b.moved_x * reach.0 / dt * PUSH
+    let y = 0.0 - b.moved_y * reach.1 / dt * PUSH
+    let force = std.f32.hypot(x, y)
+    let limit = if force > MOST { MOST / force } else { 1.0 }
+    b.moved_x = 0.0
+    b.moved_y = 0.0
+    b.push_x.target = x * limit
+    b.push_y.target = y * limit
+    b.push_x.advance(90.0, 7.0, dt)
+    b.push_y.advance(90.0, 7.0, dt)
+    b.x.advance(0.35, dt)
+    b.y.advance(0.35, dt)
+}
+
+pub fn Breeze.gust(b: Breeze) -> Gust { Gust { x: b.x.now, y: b.y.now, push_x: b.push_x.now, push_y: b.push_y.now } }

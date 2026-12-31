@@ -1,0 +1,459 @@
+namespace lily
+
+@derive(Copy)
+pub struct View {
+    time: f32
+    yaw: f32
+    pitch: f32
+    drop: f32
+    width: u64
+    height: u64
+    /// 0 as grown, 1 shut, below 0 opened extra wide
+    folds: [f32; 12] = [0.0; 12]
+    gust: Gust = Gust {}
+    ripple: Ripple = Ripple {}
+    dress: [Dress; 12] = [Dress {}; 12]
+    glow: [f32; 3] = [0.0; 3]
+}
+
+/// counts `STILL`. array lengths have to spell this number out
+pub const FLOWERS: u64 = 12
+
+/// places are fractions of the window, pushes are in scene units
+@derive(Copy) pub struct Gust { x: f32 = 0.0, y: f32 = 0.0, push_x: f32 = 0.0, push_y: f32 = 0.0 }
+
+@derive(Copy) pub struct Ripple { x: f32 = 0.0, y: f32 = 0.0, radius: f32 = 0.0, strength: f32 = 0.0 }
+
+@derive(Copy) pub struct Dot { x: f32, y: f32, half: f32, sample: u64 }
+
+@derive(Copy)
+pub struct Line { x0: f32, y0: f32, z0: f32, ink0: u32, x1: f32, y1: f32, z1: f32, ink1: u32 }
+
+@derive(Copy)
+pub struct Projector {
+    time: f32
+    swing: f32
+    cos_y: f32
+    sin_y: f32
+    cos_x: f32
+    sin_x: f32
+    lift: f32
+    mid_x: f32
+    mid_y: f32
+    zoom: f32
+    dot_size: f32
+    gust: Gust
+    gust_force: f32
+    ripple: Ripple
+    hinges: [Hinge; 12]
+    dress: [Dress; 12]
+}
+
+@derive(Copy) priv struct Hinge { x: f32, y: f32, z: f32, axis_x: f32, axis_y: f32, axis_z: f32, per_size: f32, fold: f32 }
+priv const NO_HINGE: Hinge = Hinge { x: 0.0, y: 0.0, z: 0.0, axis_x: 0.0, axis_y: 1.0, axis_z: 0.0, per_size: 1.0, fold: 0.0 }
+
+priv const CAMERA_Z: f32 = 6.0
+priv const PIVOT_Z: f32 = -0.3
+priv const NEAREST_Z: f32 = 4.8
+priv const GUST_REACH: f32 = 0.6
+priv const RIPPLE_WIDTH: f32 = 0.3
+
+pub fn View.zoom(v: View) -> f32 {
+    let w: f32 = v.width.to_f32()
+    let h: f32 = v.height.to_f32()
+    std.f32.min(2.6, CAMERA_Z * w / h / 2.0) * h * 0.5
+}
+
+pub fn View.reach(v: View) -> (f32, f32) {
+    let per_pixel = CAMERA_Z / v.zoom()
+    (v.width.to_f32() * per_pixel, v.height.to_f32() * per_pixel)
+}
+
+pub fn View.projector(v: View, flowers: [Flower]) -> Projector {
+    let w: f32 = v.width.to_f32()
+    let h: f32 = v.height.to_f32()
+    let zoom = v.zoom()
+    let hinges: [Hinge; 12] = [NO_HINGE; 12]
+    for i in 0..std.num.min(flowers.len(), FLOWERS) {
+        let f = flowers[i]
+        hinges[i] = Hinge {
+            x: f.at.x.to_f32(),
+            y: f.at.y.to_f32(),
+            z: f.at.z.to_f32(),
+            axis_x: f.axis.x.to_f32(),
+            axis_y: f.axis.y.to_f32(),
+            axis_z: f.axis.z.to_f32(),
+            per_size: 1.0 / f.size.to_f32(),
+            fold: v.folds[i],
+        }
+    }
+    Projector {
+        time: v.time,
+        swing: 1.0 + 0.45 * std.f32.sin(v.time * 0.55),
+        cos_y: std.f32.cos(v.yaw),
+        sin_y: std.f32.sin(v.yaw),
+        cos_x: std.f32.cos(v.pitch),
+        sin_x: std.f32.sin(v.pitch),
+        lift: 0.22 + v.drop,
+        mid_x: w * 0.5,
+        mid_y: h * 0.5,
+        zoom,
+        dot_size: std.f32.max(1.6, std.f32.min(h, w * 1.2) / 900.0 * 2.5),
+        // from here on, places in the window are slopes seen from the camera
+        gust: Gust { x: (v.gust.x - 0.5) * w / zoom, y: (0.5 - v.gust.y) * h / zoom, ..v.gust },
+        gust_force: std.f32.hypot(v.gust.push_x, v.gust.push_y),
+        ripple: Ripple { x: (v.ripple.x - 0.5) * w / zoom, y: (0.5 - v.ripple.y) * h / zoom, ..v.ripple },
+        hinges,
+        dress: v.dress,
+    }
+}
+
+priv const LANES: u64 = 8
+
+@derive(Copy) priv struct Vec3x8 { x: simd<f32, 8>, y: simd<f32, 8>, z: simd<f32, 8> }
+
+@derive(Copy) priv struct Grains8 { at: Vec3x8, seed: simd<f32, 8>, flower: [u8; 8] }
+
+@inline
+priv fn all(x: f32) -> simd<f32, 8> { std.simd.f32x8.splat(x) }
+
+@inline
+priv fn pack_vec(value: |u64| -> (f32, f32, f32)) -> Vec3x8 {
+    let x: [f32; 8] = [0.0; 8]
+    let y: [f32; 8] = [0.0; 8]
+    let z: [f32; 8] = [0.0; 8]
+    for i in 0..LANES {
+        let (a, b, c) = value(i)
+        x[i] = a
+        y[i] = b
+        z[i] = c
+    }
+    Vec3x8 { x: std.simd.f32x8.from_array(x), y: std.simd.f32x8.from_array(y), z: std.simd.f32x8.from_array(z) }
+}
+
+@inline
+priv fn pack_grains(grain: |u64| -> Grain) -> Grains8 {
+    let seed: [f32; 8] = [0.0; 8]
+    let flower: [u8; 8] = [STILL; 8]
+    let at = pack_vec { i =>
+        let g = grain(i)
+        seed[i] = g.seed
+        flower[i] = g.flower
+        (g.x, g.y, g.z)
+    }
+    Grains8 { at, seed: std.simd.f32x8.from_array(seed), flower }
+}
+
+/// `sin x` to about 0.001, for angles up to a million or so
+@inline
+pub fn wave(x: simd<f32, 8>) -> simd<f32, 8> {
+    let turns = x * all(0.15915494)
+    // adding and taking away 1.5 * 2^23 rounds to a whole number of turns
+    let t = turns - ((turns + all(12582912.0)) - all(12582912.0))
+    let y = t * (all(8.0) - all(16.0) * std.simd.f32x8.abs(t))
+    y * (all(0.775) + all(0.225) * std.simd.f32x8.abs(y))
+}
+
+@inline
+priv fn flow(p: Vec3x8, t: f32) -> Vec3x8 {
+    let minor = all(0.6)
+    Vec3x8 {
+        x: wave(p.y * all(1.9) + all(t * 0.55)) + minor * wave(p.z * all(3.1) + p.x * all(1.3) + all(t * 0.37)),
+        y: wave(p.x * all(2.2) + all(t * 0.47 + 1.7)) + minor * wave(p.z * all(2.7) - all(t * 0.41) + p.y * all(0.9)),
+        z: wave(p.x * all(2.9) + p.y * all(1.1) + all(t * 0.43)) + minor * wave(p.y * all(2.5) - all(t * 0.52)),
+    }
+}
+
+@inline
+priv fn Vec3x8.pushed(p: Vec3x8, push: Vec3x8, k: simd<f32, 8>) -> Vec3x8 {
+    Vec3x8 { x: p.x + push.x * k, y: p.y + push.y * k, z: p.z + push.z * k }
+}
+
+@inline
+priv fn jiggle(seed: simd<f32, 8>, t: f32, speed: (f32, f32, f32), spread: (f32, f32, f32)) -> Vec3x8 {
+    Vec3x8 {
+        x: wave(all(t * speed.0) + seed * all(spread.0)),
+        y: wave(all(t * speed.1 + std.f32.HALF_PI) + seed * all(spread.1)),
+        z: wave(all(t * speed.2) + seed * all(spread.2)),
+    }
+}
+
+@inline
+priv fn drift(g: Grains8, t: f32) -> Vec3x8 {
+    let p = g.at.pushed(flow(g.at, t), all(0.045))
+    let finer = Vec3x8 { x: p.x * all(3.7) + all(4.0), y: p.y * all(3.7) + all(4.0), z: p.z * all(3.7) + all(4.0) }
+    p.pushed(flow(finer, t * 1.9), all(0.012)).pushed(jiggle(g.seed, t, (2.3, 2.9, 1.7), (90.0, 70.0, 50.0)), all(0.0035))
+}
+
+/// grains keep their distance from the flower's base, so petals close like an umbrella
+@inline
+priv fn Projector.folded(v: Projector, g: Grains8) -> Grains8 {
+    let any = false
+    for i in 0..LANES { if v.hinges[g.flower[i].to_u64()].fold != 0.0 { any = true } }
+    if !any { return g }
+    let fold: [f32; 8] = [0.0; 8]
+    let per_size: [f32; 8] = [0.0; 8]
+    let base = pack_vec { i =>
+        let h = v.hinges[g.flower[i].to_u64()]
+        fold[i] = h.fold
+        per_size[i] = h.per_size
+        (h.x, h.y, h.z)
+    }
+    let axis = pack_vec { i =>
+        let h = v.hinges[g.flower[i].to_u64()]
+        (h.axis_x, h.axis_y, h.axis_z)
+    }
+    let from = g.at.pushed(base, all(-1.0))
+    let far = length(from)
+    let along = std.simd.f32x8.min(far * std.simd.f32x8.from_array(per_size), all(1.0))
+    let turn = std.simd.f32x8.from_array(fold) * (all(0.5) + all(0.3) * along)
+    let keep = (all(1.0) - turn) / far
+    let mixed = Vec3x8 {
+        x: from.x * keep + axis.x * turn,
+        y: from.y * keep + axis.y * turn,
+        z: from.z * keep + axis.z * turn,
+    }
+    Grains8 { at: base.pushed(mixed, far / length(mixed)), ..g }
+}
+
+@inline
+priv fn Projector.folded_faces(v: Projector, face: Vec3x8, was: Grains8, now: Grains8) -> Vec3x8 {
+    let any = false
+    for i in 0..LANES { if v.hinges[was.flower[i].to_u64()].fold != 0.0 { any = true } }
+    if !any { return face }
+    let base = pack_vec { i =>
+        let h = v.hinges[was.flower[i].to_u64()]
+        (h.x, h.y, h.z)
+    }
+    let a = was.at.pushed(base, all(-1.0))
+    let b = now.at.pushed(base, all(-1.0))
+    // the shortest turn from one direction to the other. folding keeps lengths, so one will do
+    let per_len = all(1.0) / length(a)
+    let sum = Vec3x8 { x: (a.x + b.x) * per_len, y: (a.y + b.y) * per_len, z: (a.z + b.z) * per_len }
+    let k = all(2.0) * dot(sum, face) / std.simd.f32x8.max(dot(sum, sum), all(0.01))
+    face.pushed(sum, all(0.0) - k).pushed(b, all(2.0) * dot(a, face) * per_len * per_len)
+}
+
+@inline
+priv fn dot(a: Vec3x8, b: Vec3x8) -> simd<f32, 8> { a.x * b.x + a.y * b.y + a.z * b.z }
+
+/// threads run behind the petals, so they can't fold along. they gather at the base instead
+@inline
+priv fn Projector.gathered(v: Projector, g: Grains8) -> Grains8 {
+    let any = false
+    for i in 0..LANES { if v.hinges[g.flower[i].to_u64()].fold != 0.0 { any = true } }
+    if !any { return g }
+    let pull: [f32; 8] = [0.0; 8]
+    let base = pack_vec { i =>
+        let h = v.hinges[g.flower[i].to_u64()]
+        pull[i] = h.fold * 0.85
+        (h.x, h.y, h.z)
+    }
+    let k = std.simd.f32x8.from_array(pull)
+    let at = Vec3x8 { x: g.at.x + (base.x - g.at.x) * k, y: g.at.y + (base.y - g.at.y) * k, z: g.at.z }
+    Grains8 { at, ..g }
+}
+
+@inline
+priv fn length(p: Vec3x8) -> simd<f32, 8> {
+    std.simd.f32x8.sqrt(p.x * p.x + p.y * p.y + p.z * p.z + all(0.0000001))
+}
+
+@inline
+priv fn bump(x2: simd<f32, 8>) -> simd<f32, 8> {
+    let k = std.simd.f32x8.max(all(1.0) - x2, all(0.0))
+    k * k
+}
+
+@inline
+priv fn Projector.stirred(v: Projector, p: Vec3x8) -> Vec3x8 {
+    let q = p
+    let away = all(CAMERA_Z) - p.z
+    if v.gust_force > 0.001 {
+        let dx = p.x - all(v.gust.x) * away
+        let dy = p.y + all(v.lift) - all(v.gust.y) * away
+        let near = bump((dx * dx + dy * dy) * all(1.0 / (GUST_REACH * GUST_REACH)))
+        let part = near * all(v.gust_force * 1.2)
+        q.x = q.x + near * all(v.gust.push_x) + dx * part
+        q.y = q.y + near * all(v.gust.push_y) + dy * part
+        q.z = q.z - near * all(v.gust_force * 0.4)
+    }
+    if v.ripple.strength > 0.001 {
+        let dx = p.x - all(v.ripple.x) * away
+        let dy = p.y + all(v.lift) - all(v.ripple.y) * away
+        let far = std.simd.f32x8.sqrt(dx * dx + dy * dy + all(0.0001))
+        let off = (far - all(v.ripple.radius)) * all(1.0 / RIPPLE_WIDTH)
+        let lift = bump(off * off) * all(v.ripple.strength)
+        q.x = q.x + dx / far * lift
+        q.y = q.y + dy / far * lift
+        q.z = q.z + lift * all(1.5)
+    }
+    q
+}
+
+@derive(Copy) priv struct Screen8 { x: [f32; 8], y: [f32; 8], z: [f32; 8], near: [f32; 8] }
+
+@inline
+priv fn Projector.project(v: Projector, p: Vec3x8) -> Screen8 {
+    let q = v.stirred(v.turned(Vec3x8 { x: p.x, y: p.y, z: p.z - all(PIVOT_Z) }))
+    let (x, y, z) = (q.x, q.y, q.z)
+    let near = all(1.0) / std.simd.f32x8.max(all(CAMERA_Z) - z, all(0.1))
+    Screen8 {
+        x: std.simd.f32x8.to_array(all(v.mid_x) + x * all(v.zoom) * near),
+        y: std.simd.f32x8.to_array(all(v.mid_y) - (y + all(v.lift)) * all(v.zoom) * near),
+        z: std.simd.f32x8.to_array(z * all(-0.15)),
+        near: std.simd.f32x8.to_array(near),
+    }
+}
+
+@inline
+priv fn Projector.turned(v: Projector, p: Vec3x8) -> Vec3x8 {
+    let depth = p.z * all(v.cos_y) - p.x * all(v.sin_y)
+    Vec3x8 {
+        x: p.x * all(v.cos_y) + p.z * all(v.sin_y),
+        y: p.y * all(v.cos_x) - depth * all(v.sin_x),
+        z: p.y * all(v.sin_x) + depth * all(v.cos_x),
+    }
+}
+
+@derive(Copy) priv struct Light8 { red: [f32; 8], green: [f32; 8], blue: [f32; 8], sheen: [f32; 8], front: [f32; 8] }
+
+/// the lamp stays at the upper left of the camera, so flowers are lit well from every side
+@inline
+priv fn Projector.light(v: Projector, n: Vec3x8, s: Screen8, tone: simd<f32, 8>) -> Light8 {
+    let x = std.simd.f32x8.from_array(s.x)
+    let y = std.simd.f32x8.from_array(s.y)
+    let front = n.z - (n.x * (x - all(v.mid_x)) + n.y * (all(v.mid_y) - y)) * all(1.0 / v.zoom)
+    let side = std.simd.f32x8.select(front < all(0.0), all(-1.0), all(1.0))
+    let square = std.simd.f32x8.min(std.simd.f32x8.abs(front), all(1.0))
+    let lamp = std.simd.f32x8.max((n.x * all(-0.344) + n.y * all(0.541) + n.z * all(0.767)) * side, all(0.0))
+    let half = std.simd.f32x8.max((n.x * all(-0.183) + n.y * all(0.288) + n.z * all(0.94)) * side, all(0.0))
+    let h2 = half * half
+    let h4 = h2 * h2
+    let h8 = h4 * h4
+    let rim = all(1.0) - square
+    let edge = rim * rim * rim * all(0.35)
+    let z = std.simd.f32x8.from_array(s.z) * all(-1.0 / 0.15)
+    let k = tone * std.simd.f32x8.clamp(all(0.86) + z * all(0.26), 0.32, 1.12)
+    Light8 {
+        red: std.simd.f32x8.to_array(k * (all(0.37) + lamp * all(0.8) + edge)),
+        green: std.simd.f32x8.to_array(k * (all(0.345) + lamp * all(0.775) + edge)),
+        blue: std.simd.f32x8.to_array(k * (all(0.395) + lamp * all(0.72) + edge)),
+        sheen: std.simd.f32x8.to_array(k * h8 * h8 * all(34.0)),
+        front: std.simd.f32x8.to_array(front),
+    }
+}
+
+@inline
+priv fn channel_of(x: f32) -> u32 { if x > 255.0 { 255 } else { x.to_u32() } }
+
+@inline
+priv fn Light8.on(l: Light8, i: u64, ink: u32) -> u32 {
+    let r = channel_of((ink & 0xff).to_f32() * l.red[i] + l.sheen[i])
+    let g = channel_of((ink >> 8 & 0xff).to_f32() * l.green[i] + l.sheen[i])
+    let b = channel_of((ink >> 16 & 0xff).to_f32() * l.blue[i] + l.sheen[i])
+    r | g << 8 | b << 16
+}
+
+@inline
+priv fn Grain.along(g: Grain) -> f32 { g.ink.to_f32() * (0.85 / 4096.0) + g.seed * 0.15 }
+
+pub fn Projector.dots(v: Projector, grains: [Grain], paints: [u32], mut out: [Dot]) {
+    let last = grains.len() - 1
+    let half = v.dot_size * CAMERA_Z * 0.5
+    let from: u64 = 0
+    while from < grains.len() {
+        let grown = pack_grains(|i| grains[std.num.min(from + i, last)])
+        let g = v.folded(grown)
+        let s = v.project(drift(g, v.time))
+        let tone: [f32; 8] = [0.0; 8]
+        let face = pack_vec { i =>
+            let g = grains[std.num.min(from + i, last)]
+            tone[i] = g.tone.to_f32() * 0.01
+            (g.face_x.to_f32() * (1.0 / 127.0), g.face_y.to_f32() * (1.0 / 127.0), g.face_z.to_f32() * (1.0 / 127.0))
+        }
+        let l = v.light(v.turned(v.folded_faces(face, grown, g)), s, std.simd.f32x8.from_array(tone))
+        for i in 0..std.num.min(LANES, grains.len() - from) {
+            let g = grains[from + i]
+            let ink = match g.finish {
+                .Glowing => g.ink,
+                .Lit | .Round => l.on(i, g.ink),
+                _ => {
+                    let side = if l.front[i] < 0.0 { SIDE_OUTER } else if g.finish == .Spot { SIDE_SPOT } else { SIDE_INNER }
+                    l.on(i, paints[v.dress[g.flower.to_u64()].paints(g.along()) + side + g.ink.to_u64()])
+                },
+            }
+            // turning can bring far-off dust up to the camera or behind it, and it must stay small or it
+            // shows as squares. the far side of solid things is always covered
+            let hidden = s.near[i] > 1.0 / (CAMERA_Z - NEAREST_Z) || g.finish == .Round && l.front[i] < -0.05
+            out[from + i] = Dot {
+                x: s.x[i],
+                y: s.y[i],
+                half: if hidden { 0.0 } else { half * std.f32.min(s.near[i], if g.finish == .Glowing { 1.0 / CAMERA_Z } else { 1.0 }) },
+                sample: sample(s.z[i], ink),
+            }
+        }
+        from += LANES
+    }
+}
+
+@inline
+priv fn Projector.strand_ink(v: Projector, g: Grain, paints: [u32], end: u64) -> u32 {
+    if g.finish == .Petal { paints[v.dress[g.flower.to_u64()].paints(g.along()) + end] } else { g.ink }
+}
+
+pub fn Projector.lines(v: Projector, strands: [Strand], bias: f32, loose: bool, paints: [u32], mut out: [Line]) {
+    let last = strands.len() - 1
+    let t = v.time
+    let from: u64 = 0
+    while from < strands.len() {
+        let start = pack_grains(|i| strands[std.num.min(from + i, last)].from)
+        start = if loose { v.gathered(start) } else { v.folded(start) }
+        let end = pack_grains(|i| strands[std.num.min(from + i, last)].to)
+        end = if loose { v.gathered(end) } else { v.folded(end) }
+        let sway = pack_vec { i =>
+            let s = strands[std.num.min(from + i, last)]
+            (s.sway_x, s.sway_y, s.sway_z)
+        }
+        let hang = std.simd.f32x8.sqrt(sway.x * sway.x + sway.y * sway.y + sway.z * sway.z)
+        let reach = all(v.swing) * (all(0.7) + all(0.5) * wave(all(t * 1.4) + end.seed * all(40.0)))
+        let stir = jiggle(end.seed, t, (2.1, 1.7, 1.3), (61.0, 47.0, 29.0))
+        let a = v.project(drift(start, t))
+        let b = v.project(drift(end, t).pushed(sway, reach).pushed(stir, hang * all(0.4)))
+        for i in 0..std.num.min(LANES, strands.len() - from) {
+            let s = strands[from + i]
+            out[from + i] = Line {
+                x0: a.x[i],
+                y0: a.y[i],
+                z0: a.z[i] - bias,
+                ink0: v.strand_ink(s.from, paints, HAIR_ROOT),
+                x1: b.x[i],
+                y1: b.y[i],
+                z1: b.z[i] - bias,
+                ink1: v.strand_ink(s.to, paints, HAIR_TIP),
+            }
+        }
+        from += LANES
+    }
+}
+
+pub fn View.flower_at(v: View, flowers: [Flower], x: f32, y: f32) -> u8 {
+    let p = v.projector(flowers)
+    let best = STILL
+    let best_rank = std.f32.INFINITY
+    for i in 1..std.num.min(flowers.len(), FLOWERS) {
+        let f = flowers[i]
+        let slim = f.kind != .Open || v.folds[i] > 0.5
+        let c = f.at.add(f.axis.scale(f.size * (if slim { 0.5 } else { 0.25 })))
+        let s = p.project(Vec3x8 { x: all(c.x.to_f32()), y: all(c.y.to_f32()), z: all(c.z.to_f32()) })
+        let radius = f.size.to_f32() * (if slim { 0.5 } else { 0.8 }) * p.zoom * s.near[0]
+        let miss = std.f32.hypot(x * v.width.to_f32() - s.x[0], y * v.height.to_f32() - s.y[0]) / radius
+        // where flowers overlap, a nearer one beats one that is hit more squarely
+        let rank = miss + s.z[0] * 8.0
+        if miss < 1.0 && rank < best_rank {
+            best = i.to_u8()
+            best_rank = rank
+        }
+    }
+    best
+}

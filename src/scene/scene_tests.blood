@@ -1,0 +1,46 @@
+namespace lily
+
+test "lilies face both ways" {
+    let c = build_scene()
+    let near: u64 = 0
+    let far: u64 = 0
+    for f in c.flowers {
+        if f.kind == .Open && f.axis.z > 0.5 { near += 1 }
+        if f.kind == .Open && f.axis.z < -0.5 { far += 1 }
+    }
+    assert near == 3 && far == 3
+    assert c.flowers.len() <= FLOWERS
+}
+
+test "the same seed grows the same scene, small enough to draw smoothly" {
+    let a = build_scene()
+    let b = build_scene()
+    assert a.rng.state == b.rng.state
+    assert a.grains.len() == b.grains.len()
+    assert a.grains[90000].x == b.grains[90000].x
+    assert a.grains.len() < 480000
+}
+
+test "an even spread leaves no square of the plane empty" {
+    let hits: Vec<u64> = Vec.filled(100, 0)
+    for i in 0..400 {
+        let (x, y) = even_point(i, 0.3)
+        hits[(x * 10.0).to_u64() * 10 + (y * 10.0).to_u64()] += 1
+    }
+    for n in hits { assert n >= 2 && n <= 7 }
+}
+
+test "varieties have their own colors, and throats and margins of theirs" {
+    for i in 0..VARIETIES.len() {
+        let v = VARIETIES[i]
+        assert ink(v.inner(0.05, 0.0)) == ink(v.throat)
+        assert ink(v.inner(0.6, 1.0)) == ink(v.margin)
+        for j in 0..i { assert ink(v.body) != ink(VARIETIES[j].body) }
+    }
+    assert NAMES.len() == VARIETIES.len() + 1
+}
+
+test "ink packs and limits channels" {
+    assert ink(vec3(1.0, 0.0, 0.0)) == 0x0000ff
+    assert ink(vec3(0.0, 2.0, -1.0)) == 0x00ff00
+}

@@ -1,0 +1,136 @@
+namespace lily
+
+priv fn garden() -> Garden {
+    let g = Garden.new(build_scene().flowers.clone())
+    g.width = 1200
+    g.height = 900
+    g
+}
+
+priv fn seconds(mut g: Garden, n: u64) { for _ in 0..n * 60 { g.advance(1.0 / 60.0) } }
+
+test "gliding does not depend on the frame rate" {
+    let slow = Glide { target: 1.0 }
+    let fast = Glide { target: 1.0 }
+    slow.advance(0.08, 1.0 / 60.0)
+    for _ in 0..4 { fast.advance(0.08, 1.0 / 240.0) }
+    assert std.f32.abs(slow.now - 0.08) < 0.0001
+    assert std.f32.abs(slow.now - fast.now) < 0.0001
+}
+
+test "a spring overshoots, then rests exactly on its target" {
+    let s = Spring { target: 1.0 }
+    let most: f32 = 0.0
+    for _ in 0..600 {
+        s.advance(26.0, 5.0, 0.05)
+        most = std.f32.max(most, s.now)
+    }
+    assert most > 1.0
+    assert s.now == 1.0 && s.speed == 0.0
+}
+
+test "scrolling stops at both ends" {
+    let c = Camera {}
+    c.scroll_by(-1.0)
+    assert c.scroll.target == 0.0
+    c.scroll_by(9.0)
+    assert c.scroll.target == 1.0
+}
+
+test "a spin runs on, slows down, and resets to the front" {
+    let c = Camera {}
+    for _ in 0..10 { c.drag(0.05, 0.0, 1.0 / 60.0) }
+    let let_go = c.spin
+    for _ in 0..600 { c.advance(1.0 / 60.0) }
+    assert c.spin > let_go
+    assert std.f32.abs(c.spin_speed) < 0.001
+    c.reset()
+    for _ in 0..600 { c.advance(1.0 / 60.0) }
+    assert std.f32.abs(c.spin) < 0.05
+}
+
+test "a stroke makes wind that dies down" {
+    let b = Breeze {}
+    b.point_at(0.2, 0.5)
+    b.advance((4.0, 3.0), 1.0 / 60.0)
+    assert b.gust().push_x == 0.0
+    for i in 0..10 {
+        b.point_at(0.2 + i.to_f32() * 0.05, 0.5)
+        b.advance((4.0, 3.0), 1.0 / 60.0)
+    }
+    assert b.gust().push_x > 0.05
+    for _ in 0..600 { b.advance((4.0, 3.0), 1.0 / 60.0) }
+    assert b.gust().push_x == 0.0
+}
+
+test "pausing stops time but not the hand" {
+    let g = garden()
+    g.paused = true
+    g.camera.point_at(1.0, 0.5)
+    seconds(mut g, 1)
+    assert g.time == 0.0
+    assert g.camera.pointer_x.now > 0.5
+}
+
+test "a lily folds, then bursts open with pollen that fades" {
+    let g = garden()
+    let x: f32 = 0.617
+    let y: f32 = 0.405
+    g.click(x, y)
+    assert g.pollen.motes.len() == 0
+    g.paused = true
+    seconds(mut g, 4)
+    let shut: u64 = 0
+    for f in g.view().folds { if std.f32.abs(f - 1.0) < 0.01 { shut += 1 } }
+    assert shut == 1
+    g.click(x, y)
+    assert g.pollen.motes.len() == 700
+    seconds(mut g, 5)
+    assert g.pollen.motes.len() == 0
+}
+
+test "folding all, then opening all" {
+    let g = garden()
+    g.toggle_all()
+    let shut: u64 = 0
+    for f in g.folds { if f.target == 1.0 { shut += 1 } }
+    assert shut == 6
+    g.toggle_all()
+    for f in g.folds { assert f.target == 0.0 }
+}
+
+test "varieties go all the way round, ending with one of each" {
+    let g = garden()
+    for _ in 0..MIXED { g.choose(g.choice + 1) }
+    assert g.choice == MIXED
+    let seen: Vec<u8> = []
+    for i in 0..g.flowers.len() {
+        if g.flowers[i].kind != .Open { continue }
+        assert !seen.contains(g.dress[i].now)
+        seen.push(g.dress[i].now)
+    }
+    assert seen.len() == 6
+    g.choose(g.choice + 1)
+    assert g.choice == 0
+}
+
+test "a new color runs from the base of a petal to its tip" {
+    let g = garden()
+    g.choose(3)
+    let d = g.dress[3]
+    d.spread = 0.5
+    assert d.paints(0.2) != d.paints(0.8)
+    assert d.paints(0.8) == Dress {}.paints(0.8)
+    seconds(mut g, 3)
+    for i in 0..g.flowers.len() { if g.flowers[i].kind == .Open { assert g.dress[i].spread == 1.0 } }
+    assert g.name_seconds == 0.0
+}
+
+test "the bouquet turns by itself until reset" {
+    let c = Camera { turning: true }
+    for _ in 0..300 { c.advance(1.0 / 60.0) }
+    assert c.spin > 1.0
+    c.reset()
+    for _ in 0..600 { c.advance(1.0 / 60.0) }
+    assert std.f32.abs(c.spin) < 0.05
+}

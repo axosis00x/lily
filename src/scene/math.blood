@@ -1,0 +1,75 @@
+namespace lily
+
+pub const TAU: f64 = 6.283185307179586
+
+pub struct Rng { state: u64 }
+
+pub fn Rng.seeded(seed: u64) -> Rng { Rng { state: seed } }
+
+pub fn Rng.unit(mut r: Rng) -> f64 {
+    r.state = (r.state * 1664525 + 1013904223) & 0xffff_ffff
+    r.state.to_f64() / 4294967296.0
+}
+
+pub fn Rng.range(mut r: Rng, lo: f64, hi: f64) -> f64 { lo + r.unit() * (hi - lo) }
+
+pub fn Rng.index(mut r: Rng, n: u64) -> u64 { (r.unit() * n.to_f64()).to_u64() }
+
+pub fn Rng.vec3(mut r: Rng, lo: f64, hi: f64) -> Vec3 {
+    let x = r.range(lo, hi)
+    let y = r.range(lo, hi)
+    let z = r.range(lo, hi)
+    Vec3 { x, y, z }
+}
+
+/// fills the unit square evenly. a third as many of these cover a surface as well as random points
+pub fn even_point(i: u64, start: f64) -> (f64, f64) {
+    let n = i.to_f64()
+    let x = start + n * 0.7548776662466927
+    let y = start + n * 0.5698402909980532
+    (x - std.f64.floor(x), y - std.f64.floor(y))
+}
+
+@derive(Copy) pub struct Vec3 { x: f64, y: f64, z: f64 }
+
+pub const ZERO: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+
+pub fn vec3(x: f64, y: f64, z: f64) -> Vec3 { Vec3 { x, y, z } }
+
+pub fn Vec3.add(a: Vec3, b: Vec3) -> Vec3 { vec3(a.x + b.x, a.y + b.y, a.z + b.z) }
+pub fn Vec3.sub(a: Vec3, b: Vec3) -> Vec3 { vec3(a.x - b.x, a.y - b.y, a.z - b.z) }
+pub fn Vec3.scale(a: Vec3, k: f64) -> Vec3 { vec3(a.x * k, a.y * k, a.z * k) }
+pub fn Vec3.dot(a: Vec3, b: Vec3) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+pub fn Vec3.mix(a: Vec3, b: Vec3, t: f64) -> Vec3 { a.add(b.sub(a).scale(t)) }
+
+pub fn Vec3.cross(a: Vec3, b: Vec3) -> Vec3 {
+    vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+
+pub fn Vec3.length(a: Vec3) -> f64 { std.f64.sqrt(a.dot(a)) }
+
+/// a zero vector stays zero
+pub fn Vec3.unit(a: Vec3) -> Vec3 {
+    let len = a.length()
+    if len == 0.0 { a } else { vec3(a.x / len, a.y / len, a.z / len) }
+}
+
+pub fn clamp01(x: f64) -> f64 { std.f64.clamp(x, 0.0, 1.0) }
+
+pub fn smooth(lo: f64, hi: f64, x: f64) -> f64 {
+    let t = clamp01((x - lo) / (hi - lo))
+    t * t * (3.0 - 2.0 * t)
+}
+
+@derive(Copy) pub struct Frame { origin: Vec3, x: Vec3, y: Vec3, z: Vec3 }
+
+pub fn Frame.along(origin: Vec3, axis: Vec3) -> Frame {
+    let z = axis.unit()
+    let side = vec3(0.0, 1.0, 0.0).cross(z)
+    let x = if side.dot(side) < 0.000001 { vec3(1.0, 0.0, 0.0) } else { side.unit() }
+    Frame { origin, x, y: z.cross(x), z }
+}
+
+pub fn Frame.dir(f: Frame, p: Vec3) -> Vec3 { f.x.scale(p.x).add(f.y.scale(p.y)).add(f.z.scale(p.z)) }
+
+pub fn Frame.point(f: Frame, p: Vec3) -> Vec3 { f.origin.add(f.dir(p)) }

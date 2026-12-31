@@ -1,0 +1,52 @@
+namespace lily
+
+@derive(Copy)
+pub struct Mote {
+    grain: Grain
+    /// scene units per second
+    speed_x: f32
+    speed_y: f32
+    speed_z: f32
+    age: f32 = 0.0
+    life: f32
+}
+
+pub fn Mote.size(m: Mote) -> f32 { 1.5 * std.f32.sqrt(std.f32.max(1.0 - m.age / m.life, 0.0)) }
+
+/// more would slow drawing down for little to see
+pub const MOST_MOTES: u64 = 4000
+
+pub struct Pollen { rng: Rng, motes: Vec<Mote> = [] }
+
+pub fn Pollen.new() -> Pollen { Pollen { rng: Rng.seeded(7) } }
+
+pub fn Pollen.burst(mut p: Pollen, f: Flower, count: u64) {
+    for _ in 0..std.num.min(count, MOST_MOTES - p.motes.len()) {
+        let at = f.at.add(f.axis.scale(f.size * p.rng.range(0.3, 0.7))).add(p.rng.vec3(-0.06, 0.06))
+        let way = f.axis.add(p.rng.vec3(-0.9, 0.9)).unit().scale(p.rng.range(0.3, 1.7))
+        let color = vec3(0.98, 0.55, 0.12).mix(vec3(1.0, 0.93, 0.5), p.rng.unit())
+        let seed = p.rng.unit()
+        p.motes.push(Mote {
+            grain: Grain.new(at, color, seed),
+            speed_x: way.x.to_f32(),
+            speed_y: way.y.to_f32(),
+            speed_z: way.z.to_f32(),
+            life: p.rng.range(1.5, 4.5).to_f32(),
+        })
+    }
+}
+
+pub fn Pollen.advance(mut p: Pollen, dt: f32) {
+    let drag = std.f32.exp(-1.8 * dt)
+    for m in mut p.motes {
+        let wander = m.age * 1.7 + m.grain.seed * 40.0
+        m.speed_x = m.speed_x * drag + std.f32.sin(wander) * 0.25 * dt
+        m.speed_y = m.speed_y * drag - 0.12 * dt
+        m.speed_z = m.speed_z * drag + std.f32.cos(wander) * 0.25 * dt
+        m.grain.x += m.speed_x * dt
+        m.grain.y += m.speed_y * dt
+        m.grain.z += m.speed_z * dt
+        m.age += dt
+    }
+    p.motes.retain { m => m.age < m.life }
+}

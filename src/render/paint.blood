@@ -1,0 +1,43 @@
+/// every variety's petal colors, worked out once, so a grain's color is a single lookup
+namespace lily
+
+priv const STEPS_U: u64 = 64
+priv const STEPS_EDGE: u64 = 64
+priv const CELLS: u64 = 4096
+/// inner side, inner side within a spot, outer side, then the hairs' root and tip
+priv const PER_VARIETY: u64 = 12290
+
+pub fn petal_cell(u: f64, edge: f64) -> u32 {
+    let i = (clamp01(u) * (STEPS_U - 1).to_f64() + 0.5).to_u32()
+    let j = (clamp01(edge) * (STEPS_EDGE - 1).to_f64() + 0.5).to_u32()
+    i * STEPS_EDGE.to_u32() + j
+}
+
+pub const SIDE_INNER: u64 = 0
+pub const SIDE_SPOT: u64 = 4096
+pub const SIDE_OUTER: u64 = 8192
+pub const HAIR_ROOT: u64 = 12288
+pub const HAIR_TIP: u64 = 12289
+
+pub fn mix_paints() -> Vec<u32> {
+    let out: Vec<u32> = []
+    for v in VARIETIES {
+        for side in 0..3 {
+            for cell in 0..CELLS {
+                let u = (cell / STEPS_EDGE).to_f64() / (STEPS_U - 1).to_f64()
+                let edge = (cell % STEPS_EDGE).to_f64() / (STEPS_EDGE - 1).to_f64()
+                out.push(ink(match side { 0 => v.inner(u, edge), 1 => v.inner_spot(u, edge), _ => v.outer(u, edge) }))
+            }
+        }
+        out.push(ink(v.hair_root))
+        out.push(ink(v.hair_tip))
+    }
+    out
+}
+
+@derive(Copy) pub struct Dress { now: u8 = 0, was: u8 = 0, spread: f32 = 1.0 }
+
+@inline
+pub fn Dress.paints(d: Dress, along: f32) -> u64 {
+    (if along <= d.spread { d.now } else { d.was }).to_u64() * PER_VARIETY
+}
