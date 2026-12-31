@@ -166,12 +166,12 @@ pub fn Cloud.petal(mut c: Cloud, frame: Frame, shape: PetalShape, skin: Skin, ha
     let start = c.rng.unit()
     for i in 0..(area * DENSITY).to_u64() {
         let (x, y) = even_point(i, start)
-        petal_grain(mut c, p, spots, frame, skin, spread.at(x), y * 2.0 - 1.0, i % 5 == 0)
+        petal_grain(mut c, p, spots, frame, skin, spread.at(x), y * 2.0 - 1.0)
     }
     for _ in 0..hairs { petal_hair(mut c, p, frame, skin) }
 }
 
-priv fn petal_grain(mut c: Cloud, p: Petal, spots: Vec<Spot>, frame: Frame, skin: Skin, u: f64, v: f64, anchor: bool) {
+priv fn petal_grain(mut c: Cloud, p: Petal, spots: Vec<Spot>, frame: Frame, skin: Skin, u: f64, v: f64) {
     let edge = std.f64.abs(v)
     let local = p.at(u, v)
     let at = frame.point(local)
@@ -189,7 +189,6 @@ priv fn petal_grain(mut c: Cloud, p: Petal, spots: Vec<Spot>, frame: Frame, skin
         },
         .Fresh => c.petal_grain(at, face, tone, u, edge, if spotted { .Spot } else { .Petal }),
     }
-    if anchor { c.anchor(at) }
 }
 
 priv fn petal_hair(mut c: Cloud, p: Petal, frame: Frame, skin: Skin) {
@@ -200,13 +199,12 @@ priv fn petal_hair(mut c: Cloud, p: Petal, frame: Frame, skin: Skin) {
     let dir = beyond.sub(root).unit().add(c.rng.vec3(-0.45, 0.45)).unit()
     let len = p.shape.length * c.rng.range(0.02, 0.06)
     if c.rng.unit() < 0.08 { len *= 2.2 }
-    if skin == .Leaf { len *= 0.5 }
     let at = frame.point(root)
     let sway = frame.dir(dir).scale(len)
-    match skin {
-        .Leaf => c.hair(at, sway, vec3(0.45, 0.6, 0.3), vec3(0.7, 0.8, 0.55)),
-        .Wilted => c.hair(at, sway, vec3(0.95, 0.88, 0.6), vec3(1.0, 0.95, 0.96)),
-        .Fresh => c.petal_hair(at, sway, u),
+    if skin == .Wilted {
+        c.hair(at, sway, vec3(0.95, 0.88, 0.6), vec3(1.0, 0.95, 0.96))
+    } else {
+        c.petal_hair(at, sway, u)
     }
 }
 
@@ -225,5 +223,5 @@ pub fn Cloud.leaf(mut c: Cloud, origin: Vec3, axis: Vec3, azimuth: f64, length: 
         ruffle_rate: 9.0,
         ruffle_phase: c.rng.range(0.0, TAU),
     }
-    c.petal(Frame.along(origin, axis), shape, .Leaf, 120)
+    c.petal(Frame.along(origin, axis), shape, .Leaf, 0)
 }

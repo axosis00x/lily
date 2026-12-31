@@ -33,7 +33,6 @@ pub fn build_scene() -> Cloud {
     c.bud(bud.at, bud.axis, bud.size)
     c.blossom(wilting.at, wilting.axis, wilting.size, .Wilting)
     for p in open { c.blossom(p.at, p.axis, p.size, .Open) }
-    string_threads(mut c)
 
     for p in far_open { stalk(mut c, p, root) }
     stalk(mut c, far_bud, root)
@@ -54,36 +53,6 @@ priv fn stalk(mut c: Cloud, p: Placed, root: Vec3) {
     let bend = p.at.sub(p.axis.unit().scale(0.7)).sub(vec3(0.0, 0.3, 0.0))
     c.stem(p.at, bend, root, 0.032)
 }
-
-priv const THREADS: u64 = 6000
-priv const ROW_HEIGHT: f64 = 0.022
-
-priv fn row_of(p: Vec3) -> i64 { std.f64.floor(p.y / ROW_HEIGHT).to_i64() }
-
-priv fn string_threads(mut c: Cloud) {
-    let rows = Map.new<i64, Vec<Anchor>>()
-    for p in c.anchors {
-        rows.push_entry(row_of(p.at), p)
-    }
-    let made: u64 = 0
-    let tries: u64 = 0
-    while made < THREADS && tries < 200000 {
-        tries += 1
-        let a = c.anchors[c.rng.index(c.anchors.len())]
-        let step = c.rng.index(3).to_i64() - 1
-        let .Some(row) = rows.get_view(row_of(a.at) + step) else { continue }
-        let b = row[c.rng.index(row.len())]
-        let gap = std.f64.abs(a.at.x - b.at.x)
-        if gap < 0.25 || gap > 1.3 { continue }
-        // stay between the two bouquets, behind the petals of both
-        let z = std.f64.max(std.f64.min(a.at.z, b.at.z) - c.rng.range(0.2, 0.5), c.rng.range(-0.55, -0.35))
-        let gray = c.rng.range(0.3, 0.9)
-        c.thread(a.moved_to(z), b.moved_to(z), vec3(gray, gray * 0.95, gray * 0.93))
-        made += 1
-    }
-}
-
-priv fn Anchor.moved_to(a: Anchor, z: f64) -> Anchor { Anchor { at: vec3(a.at.x, a.at.y, z), flower: a.flower } }
 
 priv fn dust(mut c: Cloud, count: u64, z_min: f64, z_max: f64, brightness: f64) {
     for _ in 0..count {

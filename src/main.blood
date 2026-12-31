@@ -4,7 +4,7 @@ pub struct State { garden: Garden, hand: Hand = .Free, picture: ui.ImageId = ui.
 
 @derive(Copy, Eq) pub enum Help { Intro, Shown, Hidden }
 priv const INTRO_SECONDS: f32 = 9.0
-priv const MOUSE_HELP: str = "Stroke the petals · Click a lily · Right-click to recolor it · Drag to spin · Scroll"
+priv const MOUSE_HELP: str = "Move over the petals · Click a lily · Right-click to recolor it · Drag to spin · Scroll"
 priv const KEY_HELP: str = "C next variety · 1–9 pick one · T turn · F fold · R reset · Space pause · H help"
 
 @derive(Copy)

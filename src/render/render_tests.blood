@@ -125,9 +125,12 @@ test "what is behind the camera is not drawn" {
     assert dots[0].half == 0.0
 }
 
+priv const STARGAZER: u8 = 1
+
 priv fn seen_from(g: Grain, yaw: f32) -> (u32, f32) {
     let v = front(200, 200)
     v.yaw = yaw
+    v.dress = [Dress { now: STARGAZER, was: STARGAZER }; 12]
     let dots = [Dot { x: 0.0, y: 0.0, half: 0.0, sample: EMPTY }]
     v.projector([]).dots([g], mix_paints(), mut dots)
     ((dots[0].sample & 0xffffff).to_u32(), dots[0].half)

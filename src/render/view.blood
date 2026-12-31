@@ -237,23 +237,6 @@ priv fn Projector.folded_faces(v: Projector, face: Vec3x8, was: Grains8, now: Gr
 @inline
 priv fn dot(a: Vec3x8, b: Vec3x8) -> simd<f32, 8> { a.x * b.x + a.y * b.y + a.z * b.z }
 
-/// threads run behind the petals, so they can't fold along. they gather at the base instead
-@inline
-priv fn Projector.gathered(v: Projector, g: Grains8) -> Grains8 {
-    let any = false
-    for i in 0..LANES { if v.hinges[g.flower[i].to_u64()].fold != 0.0 { any = true } }
-    if !any { return g }
-    let pull: [f32; 8] = [0.0; 8]
-    let base = pack_vec { i =>
-        let h = v.hinges[g.flower[i].to_u64()]
-        pull[i] = h.fold * 0.85
-        (h.x, h.y, h.z)
-    }
-    let k = std.simd.f32x8.from_array(pull)
-    let at = Vec3x8 { x: g.at.x + (base.x - g.at.x) * k, y: g.at.y + (base.y - g.at.y) * k, z: g.at.z }
-    Grains8 { at, ..g }
-}
-
 @inline
 priv fn length(p: Vec3x8) -> simd<f32, 8> {
     std.simd.f32x8.sqrt(p.x * p.x + p.y * p.y + p.z * p.z + all(0.0000001))
@@ -402,15 +385,13 @@ priv fn Projector.strand_ink(v: Projector, g: Grain, paints: [u32], end: u64) ->
     if g.finish == .Petal { paints[v.dress[g.flower.to_u64()].paints(g.along()) + end] } else { g.ink }
 }
 
-pub fn Projector.lines(v: Projector, strands: [Strand], bias: f32, loose: bool, paints: [u32], mut out: [Line]) {
+pub fn Projector.lines(v: Projector, strands: [Strand], bias: f32, paints: [u32], mut out: [Line]) {
     let last = strands.len() - 1
     let t = v.time
     let from: u64 = 0
     while from < strands.len() {
-        let start = pack_grains(|i| strands[std.num.min(from + i, last)].from)
-        start = if loose { v.gathered(start) } else { v.folded(start) }
-        let end = pack_grains(|i| strands[std.num.min(from + i, last)].to)
-        end = if loose { v.gathered(end) } else { v.folded(end) }
+        let start = v.folded(pack_grains(|i| strands[std.num.min(from + i, last)].from))
+        let end = v.folded(pack_grains(|i| strands[std.num.min(from + i, last)].to))
         let sway = pack_vec { i =>
             let s = strands[std.num.min(from + i, last)]
             (s.sway_x, s.sway_y, s.sway_z)

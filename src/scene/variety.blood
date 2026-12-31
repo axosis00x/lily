@@ -19,10 +19,28 @@ pub struct Variety {
     glow: Vec3
 }
 
-/// in the order of `VARIETIES`, then the mixed bouquet
-pub const NAMES: [str; 9] = ["Stargazer", "Casa Blanca", "Tiger", "Gold Band", "Coral Sunset", "Night Rider", "Violet Dusk", "Moonlight", "Mixed Bouquet"]
+/// in the order of `VARIETIES`, the first being the one shown at the start, then the mixed bouquet
+pub const NAMES: [str; 9] = ["Moonlight", "Stargazer", "Casa Blanca", "Tiger", "Gold Band", "Coral Sunset", "Night Rider", "Violet Dusk", "Mixed Bouquet"]
 
 pub const VARIETIES: [Variety; 8] = [
+    // moonlight
+    Variety {
+        body: Vec3 { x: 0.09, y: 0.24, z: 0.9 },
+        blush: Vec3 { x: 0.24, y: 0.6, z: 1.0 },
+        margin: Vec3 { x: 0.78, y: 0.97, z: 1.0 },
+        margin_width: 0.36,
+        rib: Vec3 { x: 0.06, y: 0.07, z: 0.5 },
+        rib_width: 0.15,
+        rib_strength: 0.7,
+        throat: Vec3 { x: 0.74, y: 1.0, z: 0.9 },
+        spot: Vec3 { x: 0.05, y: 0.08, z: 0.56 },
+        spotted: 0.45,
+        back: Vec3 { x: 0.3, y: 0.58, z: 1.0 },
+        ridge: Vec3 { x: 0.2, y: 0.56, z: 0.78 },
+        hair_root: Vec3 { x: 0.62, y: 0.85, z: 1.0 },
+        hair_tip: Vec3 { x: 0.93, y: 1.0, z: 1.0 },
+        glow: Vec3 { x: 0.02, y: 0.065, z: 0.16 },
+    },
     // stargazer
     Variety {
         body: Vec3 { x: 0.86, y: 0.03, z: 0.27 },
@@ -148,24 +166,6 @@ pub const VARIETIES: [Variety; 8] = [
         hair_root: Vec3 { x: 0.92, y: 0.72, z: 0.92 },
         hair_tip: Vec3 { x: 1.0, y: 0.93, z: 0.95 },
         glow: Vec3 { x: 0.085, y: 0.03, z: 0.15 },
-    },
-    // moonlight
-    Variety {
-        body: Vec3 { x: 0.1, y: 0.2, z: 0.82 },
-        blush: Vec3 { x: 0.2, y: 0.56, z: 0.98 },
-        margin: Vec3 { x: 0.78, y: 0.97, z: 1.0 },
-        margin_width: 0.3,
-        rib: Vec3 { x: 0.06, y: 0.07, z: 0.5 },
-        rib_width: 0.15,
-        rib_strength: 0.7,
-        throat: Vec3 { x: 0.62, y: 0.98, z: 0.82 },
-        spot: Vec3 { x: 0.03, y: 0.03, z: 0.34 },
-        spotted: 0.8,
-        back: Vec3 { x: 0.48, y: 0.72, z: 0.97 },
-        ridge: Vec3 { x: 0.3, y: 0.66, z: 0.68 },
-        hair_root: Vec3 { x: 0.62, y: 0.85, z: 1.0 },
-        hair_tip: Vec3 { x: 0.93, y: 1.0, z: 1.0 },
-        glow: Vec3 { x: 0.02, y: 0.065, z: 0.16 },
     },
 ]
 

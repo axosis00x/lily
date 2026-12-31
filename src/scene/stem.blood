@@ -10,7 +10,6 @@ pub fn Cloud.stem(mut c: Cloud, a: Vec3, ctrl: Vec3, b: Vec3, radius: f64) {
         let center = a.scale(m * m).add(ctrl.scale(2.0 * m * t)).add(b.scale(t * t))
         let face = vec3(std.f64.cos(turn), 0.0, std.f64.sin(turn))
         c.round_grain(center.add(face.scale(radius)), face, c.rng.range(0.85, 1.1), STEM)
-        if i % 50 == 0 { c.anchor(center) }
     }
 }
 
@@ -33,18 +32,6 @@ pub fn Cloud.bud(mut c: Cloud, center: Vec3, axis: Vec3, length: f64) {
         color = color.mix(vec3(0.95, 0.45, 0.58), 0.55 * smooth(0.5, 1.0, rib) * smooth(0.25, 0.7, s))
         if rib < -0.75 { color = color.mix(vec3(0.3, 0.42, 0.12), 0.6) }
         c.round_grain(at, face, c.rng.range(0.88, 1.12), color)
-        if i % 14 == 0 { c.anchor(at) }
-        if i % 22 == 0 { bud_hair(mut c, frame, at, cos_t, sin_t, length) }
     }
     c.finish_flower()
-}
-
-priv fn bud_hair(mut c: Cloud, frame: Frame, at: Vec3, cos_t: f64, sin_t: f64, length: f64) {
-    let x = cos_t + c.rng.range(-0.4, 0.4)
-    let y = sin_t + c.rng.range(-0.4, 0.4)
-    let z = c.rng.range(-0.3, 0.5)
-    let dir = frame.dir(vec3(x, y, z).unit())
-    let reach = c.rng.vec3(0.02, 0.05).scale(length)
-    let sway = vec3(dir.x * reach.x, dir.y * reach.y, dir.z * reach.z)
-    c.hair(at, sway, vec3(0.9, 0.88, 0.5), vec3(1.0, 1.0, 0.85))
 }

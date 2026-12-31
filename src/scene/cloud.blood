@@ -38,13 +38,9 @@ pub struct Cloud {
     rng: Rng
     grains: Vec<Grain> = []
     hairs: Vec<Strand> = []
-    threads: Vec<Strand> = []
-    anchors: Vec<Anchor> = []
     flowers: Vec<Flower>
     growing: u8 = STILL
 }
-
-@derive(Copy) pub struct Anchor { at: Vec3, flower: u8 }
 
 pub fn Cloud.new(seed: u64) -> Cloud {
     let still = Flower { at: ZERO, axis: vec3(0.0, 1.0, 0.0), size: 1.0, kind: .None }
@@ -57,8 +53,6 @@ pub fn Cloud.start_flower(mut c: Cloud, f: Flower) {
 }
 
 pub fn Cloud.finish_flower(mut c: Cloud) { c.growing = STILL }
-
-pub fn Cloud.anchor(mut c: Cloud, at: Vec3) { c.anchors.push(Anchor { at, flower: c.growing }) }
 
 pub fn Cloud.grain(mut c: Cloud, at: Vec3, color: Vec3) {
     let seed = c.rng.unit()
@@ -111,17 +105,5 @@ pub fn Cloud.hair(mut c: Cloud, at: Vec3, sway: Vec3, root: Vec3, tip: Vec3) {
         sway_x: sway.x.to_f32(),
         sway_y: sway.y.to_f32(),
         sway_z: sway.z.to_f32(),
-    })
-}
-
-pub fn Cloud.thread(mut c: Cloud, a: Anchor, b: Anchor, color: Vec3) {
-    let from = c.rng.unit()
-    let to = c.rng.unit()
-    c.threads.push(Strand {
-        from: Grain.new(a.at, color, from, a.flower),
-        to: Grain.new(b.at, color, to, b.flower),
-        sway_x: 0.0,
-        sway_y: 0.0,
-        sway_z: 0.0,
     })
 }

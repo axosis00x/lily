@@ -2,7 +2,7 @@
 
 a bouquet that actually lets you touch grass (well, petals). hundreds of thousands of tiny points and lines, all vibing together in one native desktop app, written in [Blood](https://github.com/anomalyco/blood). no browser, no gpu shaders, just your cpu putting in the work 💅
 
-![A mixed bouquet of lilies](images/lily.jpg)
+![A bouquet of purple and blue lilies](images/lily.jpg)
 
 ## run it
 
@@ -53,7 +53,7 @@ grabs everything except Blood itself. plain `blood run` builds fine here but can
 
 ## varieties
 
-pick your fighter: Stargazer, Casa Blanca, Tiger, Gold Band, Coral Sunset, Night Rider, Violet Dusk and Moonlight.
+pick your fighter: Moonlight (the default), Stargazer, Casa Blanca, Tiger, Gold Band, Coral Sunset, Night Rider and Violet Dusk.
 
 ![The eight varieties](images/varieties.jpg)
 
