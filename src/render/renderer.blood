@@ -6,11 +6,9 @@ pub struct Renderer {
     grains: Vec<Grain>
     flowers: Vec<Flower>
     paints: Vec<u32>
-    hairs: Vec<Strand>
     dots: Vec<Dot>
     motes: Vec<Dot> = []
     spans: Vec<Span>
-    hair_lines: Vec<Line>
     width: u64 = 0
     height: u64 = 0
     halo: Vec<u8> = []
@@ -24,23 +22,18 @@ priv const GROUP: u64 = 128
 priv const STRIP_HEIGHT: f32 = 0.03
 /// small bands share out the crowded middle of the picture evenly
 priv const BAND_ROWS: u64 = 16
-priv const HAIR_BIAS: f32 = 0.004
-priv const HAIR_FADE: Fade = Fade { from: 179.2, to: 98.56 }
 
 priv const NO_DOT: Dot = Dot { x: 0.0, y: 0.0, half: 0.0, sample: EMPTY }
 
 pub fn Renderer.new(move scene: Cloud) -> Renderer {
-    let Cloud { grains, hairs, flowers, .. } = move scene
+    let Cloud { grains, flowers, .. } = move scene
     grains.sort_by(in_strips)
-    let line = Line { x0: 0.0, y0: 0.0, z0: 0.0, ink0: 0, x1: 0.0, y1: 0.0, z1: 0.0, ink1: 0 }
     Renderer {
         dots: Vec.filled(grains.len(), NO_DOT),
         spans: Vec.filled((grains.len() + GROUP - 1) / GROUP, Span { top: 0.0, bottom: 0.0 }),
-        hair_lines: Vec.filled(hairs.len(), line),
         grains: move grains,
         flowers: move flowers,
         paints: mix_paints(),
-        hairs: move hairs,
     }
 }
 
@@ -56,7 +49,7 @@ pub fn Renderer.draw(mut r: Renderer, view: View, pollen: [Mote]) needs { std.ta
     let p = view.projector(r.flowers)
     r.project(p)
     r.scatter(p, pollen)
-    r.paint(view.glow)
+    r.paint(view.glow, p.fireflies(view.height))
 }
 
 priv fn Renderer.resize(mut r: Renderer, width: u64, height: u64) {
@@ -77,7 +70,6 @@ priv fn Renderer.project(mut r: Renderer, p: Projector) needs { std.tasks.Tasks 
     std.tasks.par_for_chunks_mut(mut r.spans, CHUNK / GROUP, |ix, mut out| {
         for i in 0..out.len() { out[i] = span_of(group_of(dots, ix * CHUNK / GROUP + i)) }
     })
-    project_hairs(mut r.hair_lines, r.hairs, p, paints)
 }
 
 priv fn Renderer.scatter(mut r: Renderer, p: Projector, pollen: [Mote]) {
@@ -87,12 +79,6 @@ priv fn Renderer.scatter(mut r: Renderer, p: Projector, pollen: [Mote]) {
     for _ in pollen { r.motes.push(NO_DOT) }
     p.dots(grains, r.paints, mut r.motes)
     for i in 0..pollen.len() { r.motes[i].half *= pollen[i].size() }
-}
-
-priv fn project_hairs(mut lines: Vec<Line>, hairs: [Strand], p: Projector, paints: [u32]) needs { std.tasks.Tasks } {
-    std.tasks.par_for_chunks_mut(mut lines, CHUNK, |ix, mut out| {
-        p.lines(hairs[ix * CHUNK..ix * CHUNK + out.len()], HAIR_BIAS, paints, mut out)
-    })
 }
 
 priv fn halo(width: u64, height: u64) -> Vec<u8> {
@@ -120,12 +106,11 @@ priv fn span_of(dots: [Dot]) -> Span {
     s
 }
 
-priv fn Renderer.paint(mut r: Renderer, glow: [f32; 3]) needs { std.tasks.Tasks } {
+priv fn Renderer.paint(mut r: Renderer, glow: [f32; 3], lights: [Light; 22]) needs { std.tasks.Tasks } {
     let width = r.width
     let dots = r.dots.view_of()
     let motes = r.motes.view_of()
     let spans = r.spans.view_of()
-    let hairs = r.hair_lines.view_of()
     let halo = r.halo.view_of()
     std.tasks.par_for_chunks_mut(mut r.pixels, width * BAND_ROWS * 4, |ix, mut out| {
         let band = Band { width, top: ix * BAND_ROWS, rows: out.len() / (width * 4) }
@@ -134,7 +119,7 @@ priv fn Renderer.paint(mut r: Renderer, glow: [f32; 3]) needs { std.tasks.Tasks 
             if band.touches(spans[i].top, spans[i].bottom) { band.dots(mut samples, group_of(dots, i)) }
         }
         band.dots(mut samples, motes)
-        band.lines(mut samples, hairs, HAIR_FADE)
+        for l in lights { band.light(mut samples, l) }
         for y in 0..band.rows {
             let from = y * width * SAMPLES
             let row = band.top + y

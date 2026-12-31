@@ -1,0 +1,47 @@
+namespace lily
+
+/// a soft round light. `power` is 0 to 1
+@derive(Copy) pub struct Light { x: f32, y: f32, z: f32, radius: f32, power: f32 }
+
+pub const FIREFLIES: u64 = 22
+priv const FIREFLY: u32 = 0x6ee6ff
+priv const NO_LIGHT: Light = Light { x: 0.0, y: 0.0, z: 0.0, radius: 0.0, power: 0.0 }
+
+/// they follow from the time alone, so pausing holds them still
+pub fn Projector.fireflies(p: Projector, height: u64) -> [Light; 22] {
+    let out: [Light; 22] = [NO_LIGHT; 22]
+    for i in 0..FIREFLIES {
+        let n = i.to_f32()
+        let t = p.time * (0.1 + 0.05 * std.f32.sin(n * 5.3))
+        let turn = n * 2.4 + t
+        let wide = 1.25 + 0.65 * std.f32.sin(n * 1.9 + t * 0.7)
+        let x = std.f32.cos(turn) * wide + 0.16 * std.f32.sin(p.time * 0.7 + n)
+        let y = -1.7 + 3.4 * n / FIREFLIES.to_f32() + 0.24 * std.f32.sin(p.time * 0.43 + n * 2.7)
+        let z = std.f32.sin(turn) * wide * 0.8 - 0.3
+        let (sx, sy, depth, near) = p.place(x, y, z)
+        // each has its own slow blink, and is never quite dark
+        let blink = 0.5 + 0.5 * std.f32.sin(p.time * (0.8 + 0.3 * std.f32.sin(n * 3.1)) + n * 1.7)
+        out[i] = Light { x: sx, y: sy, z: depth, radius: height.to_f32() * 0.18 * near, power: 0.15 + 0.85 * blink * blink }
+    }
+    out
+}
+
+@overflow(wrap)
+pub fn Band.light(b: Band, mut out: [u64], l: Light) {
+    if !b.touches(l.y - l.radius, l.y + l.radius) { return }
+    let from = std.f32.max(l.x - l.radius, 0.0).to_u32().to_u64()
+    let to = std.num.min(std.f32.max(l.x + l.radius + 1.0, 0.0).to_u32().to_u64(), b.width)
+    for row in 0..b.rows * SAMPLES {
+        let (off_x, y) = b.sample_place(row)
+        let dy = y - l.y
+        for x in from..to {
+            let dx = x.to_f32() + off_x - l.x
+            let far = std.f32.sqrt(dx * dx + dy * dy) / l.radius
+            if far >= 1.0 { continue }
+            let k = 1.0 - far
+            let k3 = k * k * k
+            let core = k3 * k3 * k3
+            shine(mut out[row * b.width + x], l.z, FIREFLY, l.power * std.f32.min(0.34 * k3 + 1.5 * core, 0.96))
+        }
+    }
+}

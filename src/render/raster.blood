@@ -1,4 +1,4 @@
-/// each row of pixels is two sample rows, so a dot or line becomes a few unbroken runs. each band of
+/// each row of pixels is two sample rows, so a dot becomes a few unbroken runs. each band of
 /// rows is drawn by one thread, so threads never share a pixel
 namespace lily
 
@@ -32,6 +32,12 @@ priv fn index_from(x: f32, limit: f32) -> u64 { std.f32.ceil(low(high(x, 0.0), l
 @inline
 priv fn Band.sample_row(b: Band, y: f32) -> u64 {
     index_from((y - b.top.to_f32() - SAMPLE_TOP) / SAMPLE_GAP, (b.rows * SAMPLES).to_f32())
+}
+
+/// where in its pixel a sample row looks, and how far down the window
+@inline
+pub fn Band.sample_place(b: Band, row: u64) -> (f32, f32) {
+    (SAMPLE_X[row % SAMPLES], b.top.to_f32() + SAMPLE_TOP + row.to_f32() * SAMPLE_GAP)
 }
 
 @inline
@@ -82,79 +88,10 @@ priv fn Band.dot_at_edge(b: Band, mut out: [u64], d: Dot, first: u64, end: u64) 
     }
 }
 
-@derive(Copy) pub struct Fade { from: f32, to: f32 }
-
-pub fn Band.lines(b: Band, mut out: [u64], lines: [Line], fade: Fade) {
-    for l in lines {
-        if b.touches(low(l.y0, l.y1) - 0.5, high(l.y0, l.y1) + 0.5) { b.line(mut out, l, fade) }
-    }
-}
-
-@overflow(wrap)
-priv fn Band.line(b: Band, mut out: [u64], l: Line, fade: Fade) {
-    let dx = l.x1 - l.x0
-    let dy = l.y1 - l.y0
-    let len = std.f32.sqrt(dx * dx + dy * dy)
-    if len < 0.001 { return }
-    let ux = off_zero(dx / len)
-    let uy = off_zero(dy / len)
-    let half_across = 0.5 / std.f32.abs(uy)
-    let half_along = 0.5 * len / std.f32.abs(ux)
-    let slope = ux / uy
-    let per_ux = 1.0 / ux
-    let per_len = 1.0 / len
-    let limit: f32 = b.width.to_f32()
-    let plain = l.ink0 == l.ink1 && fade.from == fade.to
-    let first = b.sample_row(low(l.y0, l.y1) - 0.5)
-    let end = b.sample_row(high(l.y0, l.y1) + 0.5)
-    for row in first..end {
-        let left = l.x0 - SAMPLE_X[row % SAMPLES]
-        let y = b.top.to_f32() + SAMPLE_TOP + row.to_f32() * SAMPLE_GAP - l.y0
-        let across = y * slope
-        let along = (0.5 * len - y * uy) * per_ux
-        let from = index_from(left + high(across - half_across, along - half_along), limit)
-        let to = index_from(left + low(across + half_across, along + half_along), limit)
-        if from >= to { continue }
-
-        let t0 = clamp_unit(((from.to_f32() - left) * ux + y * uy) * per_len)
-        let t1 = clamp_unit(((to.to_f32() - left) * ux + y * uy) * per_len)
-        let at = row * b.width
-        if plain {
-            let z = low(l.z0 + (l.z1 - l.z0) * t0, l.z0 + (l.z1 - l.z0) * t1)
-            blend_run(mut out[at + from..at + to], sample(z, 0), l.ink0, fade.from.to_u32())
-        } else {
-            blend_ramp(mut out[at + from..at + to], l, fade, t0, (t1 - t0) / (to - from).to_f32())
-        }
-    }
-}
-
-@inline
-priv fn off_zero(x: f32) -> f32 { if std.f32.abs(x) < 0.00001 { 0.00001 } else { x } }
-
-@inline
-priv fn clamp_unit(t: f32) -> f32 { low(high(t, 0.0), 1.0) }
-
-@overflow(wrap)
-priv fn blend_run(mut run: [u64], nearest: u64, ink: u32, alpha: u32) {
-    for i in 0..run.len() {
-        let s = run[i]
-        let mixed = s & DEPTH_BITS | mix(s, ink.to_u64(), alpha.to_u64())
-        run[i] = if nearest <= s { mixed } else { s }
-    }
-}
-
-@overflow(wrap)
-priv fn blend_ramp(mut run: [u64], l: Line, fade: Fade, t: f32, step: f32) {
-    let at = t
-    for i in 0..run.len() {
-        let s = run[i]
-        if sample(l.z0 + (l.z1 - l.z0) * at, 0) <= s {
-            let ink = mix(l.ink0.to_u64(), l.ink1.to_u64(), (at * 256.0).to_u32().to_u64())
-            let alpha = (fade.from + (fade.to - fade.from) * at).to_u32().to_u64()
-            run[i] = s & DEPTH_BITS | mix(s, ink, alpha)
-        }
-        at += step
-    }
+/// blends `ink` over a sample unless something nearer hides it
+@inline @overflow(wrap)
+pub fn shine(mut s: u64, z: f32, ink: u32, power: f32) {
+    if sample(z, 0) <= s { s = s & DEPTH_BITS | mix(s, ink.to_u64(), (power * 256.0).to_u32().to_u64()) }
 }
 
 /// `t` is out of 256. `a` may be a whole sample: its depth is ignored

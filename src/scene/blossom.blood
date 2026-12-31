@@ -1,38 +1,36 @@
 namespace lily
 
-@derive(Copy, Eq) pub enum Bloom { Open, Wilting }
+@derive(Copy, Eq) pub enum Bloom { Open, Opening }
 
 pub fn Cloud.blossom(mut c: Cloud, center: Vec3, axis: Vec3, size: f64, bloom: Bloom) {
     let frame = Frame.along(center, axis)
     let start = c.rng.range(0.0, TAU)
-    let wilting = bloom == .Wilting
-    c.start_flower(Flower { at: center, axis: axis.unit(), size, kind: if wilting { .Wilting } else { .Open } })
-    let skin: Skin = if wilting { .Wilted } else { .Fresh }
-    let hairs: u64 = if wilting { 260 } else { 420 }
+    let opening = bloom == .Opening
+    c.start_flower(Flower { at: center, axis: axis.unit(), size, kind: if opening { .Opening } else { .Open } })
     for ring in 0..2 {
         let inner = ring == 1
         for i in 0..3 {
             let offset = if inner { TAU / 6.0 } else { 0.0 }
             let azimuth = start + i.to_f64() * TAU / 3.0 + offset + c.rng.range(-0.12, 0.12)
-            let shape = petal_shape(mut c.rng, size, azimuth, inner, wilting)
-            c.petal(frame, shape, skin, hairs)
+            let shape = petal_shape(mut c.rng, size, azimuth, inner, opening)
+            c.petal(frame, shape, .Fresh)
         }
     }
-    if !wilting { stamens(mut c, frame, size) }
+    if !opening { stamens(mut c, frame, size) }
     c.finish_flower()
 }
 
-priv fn petal_shape(mut rng: Rng, size: f64, azimuth: f64, inner: bool, wilting: bool) -> PetalShape {
+priv fn petal_shape(mut rng: Rng, size: f64, azimuth: f64, inner: bool, opening: bool) -> PetalShape {
     let length = size * rng.range(0.9, 1.06)
-    let width = size * (if inner { rng.range(0.2, 0.235) } else { rng.range(0.15, 0.18) })
-    let lean = if wilting { rng.range(0.05, 0.25) } else { rng.range(0.7, 0.9) }
-    let curl = if wilting { rng.range(0.3, 0.7) } else { rng.range(0.9, 1.25) }
-    let tip_curl = if wilting { rng.range(0.2, 1.2) } else { rng.range(1.2, 2.3) }
+    let width = size * (if inner { rng.range(0.215, 0.25) } else { rng.range(0.165, 0.195) })
+    let lean = if opening { rng.range(0.16, 0.24) } else { rng.range(0.7, 0.9) }
+    let curl = if opening { rng.range(0.1, 0.25) } else { rng.range(0.9, 1.25) }
+    let tip_curl = if opening { rng.range(0.7, 1.2) } else { rng.range(1.2, 2.3) }
     let twist = rng.range(-1.0, 1.0)
     let bend = rng.range(-0.18, 0.18)
     let cup = rng.range(0.22, 0.4)
-    let ruffle = rng.range(0.16, 0.3)
-    let ruffle_rate = rng.range(16.0, 26.0)
+    let ruffle = rng.range(0.1, 0.2)
+    let ruffle_rate = rng.range(12.0, 19.0)
     let ruffle_phase = rng.range(0.0, TAU)
     PetalShape { length, width, azimuth, lean, curl, tip_curl, twist, bend, cup, ruffle, ruffle_rate, ruffle_phase }
 }
@@ -62,14 +60,16 @@ priv fn stamens(mut c: Cloud, frame: Frame, size: f64) {
 }
 
 priv fn filament(mut c: Cloud, frame: Frame, stalk: Stalk, size: f64, pistil: bool) {
-    let jitter = 0.008 * size
-    for _ in 0..520 {
-        let t = c.rng.unit()
-        let color = if pistil { vec3(0.72, 0.8, 0.42) } else { vec3(0.8, 0.86, 0.36).mix(vec3(0.97, 0.8, 0.2), t) }
-        let shade = c.rng.range(0.92, 1.1)
-        let round = c.rng.vec3(-1.0, 1.0).unit()
-        let at = stalk.at(t).add(round.scale(jitter))
-        c.round_grain(frame.point(at), frame.dir(round), shade * 1.1, color)
+    let count: u64 = 760
+    for i in 0..count {
+        let (t, around) = around_point(i, count)
+        let color = if pistil { vec3(0.62, 0.78, 0.42) } else { vec3(0.6, 0.78, 0.34).mix(vec3(0.93, 0.92, 0.66), smooth(0.0, 0.7, t)) }
+        let radius = size * (if pistil { 0.0115 } else { 0.0105 - 0.005 * t })
+        let axis = stalk.at(t + 0.01).sub(stalk.at(t - 0.01)).unit()
+        let side = axis.cross(vec3(stalk.sin_a, -stalk.cos_a, 0.0)).unit()
+        let turn = around * TAU
+        let round = side.scale(std.f64.cos(turn)).add(axis.cross(side).scale(std.f64.sin(turn)))
+        c.round_grain(frame.point(stalk.at(t).add(round.scale(radius))), frame.dir(round), 1.05, color)
     }
 }
 
@@ -78,27 +78,37 @@ priv fn Stalk.tip_axes(s: Stalk) -> (Vec3, Vec3) {
     (axis, axis.cross(vec3(s.cos_a, s.sin_a, 0.3)).unit())
 }
 
-priv fn tip_point(mut rng: Rng, stalk: Stalk, along: Vec3, across: Vec3, half: f64, radius: f64) -> (Vec3, Vec3) {
-    let s = rng.range(-1.0, 1.0)
-    let turn = rng.range(0.0, TAU)
-    let r = radius * std.f64.sqrt(1.0 - s * s)
-    let ring = along.cross(across).scale(std.f64.cos(turn)).add(across.scale(std.f64.sin(turn)))
-    (stalk.at(1.0).add(along.scale(s * half)).add(ring.scale(r)), ring.add(along.scale(s * 0.5)).unit())
-}
-
+/// hangs across the tip, bowed a little, with a seam where it splits open
 priv fn anther(mut c: Cloud, frame: Frame, stalk: Stalk, size: f64) {
     let (axis, side) = stalk.tip_axes()
-    for _ in 0..420 {
-        let (at, face) = tip_point(mut c.rng, stalk, side, axis, 0.075 * size, 0.022 * size)
-        let color = vec3(0.62, 0.2, 0.04).mix(vec3(0.98, 0.5, 0.1), c.rng.unit())
-        c.round_grain(frame.point(at), frame.dir(face), 1.1, color)
+    let out = side.cross(axis)
+    let count: u64 = 460
+    for i in 0..count {
+        let (x, around) = around_point(i, count)
+        let s = x * 2.0 - 1.0
+        let turn = around * TAU
+        let seam = std.f64.exp(-std.f64.pow(std.f64.sin(turn), 2.0) / 0.05)
+        let r = 0.021 * size * std.f64.pow(1.0 - s * s, 0.4) * (1.0 - 0.22 * seam)
+        let ring = axis.scale(std.f64.cos(turn)).add(out.scale(std.f64.sin(turn)))
+        let at = stalk.at(1.0).add(side.scale(s * 0.078 * size)).add(axis.scale(-0.016 * size * s * s)).add(ring.scale(r))
+        let color = vec3(0.86, 0.36, 0.09).mix(vec3(0.42, 0.13, 0.05), 0.75 * seam).mix(vec3(1.0, 0.62, 0.2), 0.3 * c.rng.unit())
+        c.round_grain(frame.point(at), frame.dir(ring.add(side.scale(s * 0.6)).unit()), 1.0, color)
     }
 }
 
+/// three lobes, as the seed pod below has three chambers
 priv fn stigma(mut c: Cloud, frame: Frame, stalk: Stalk, size: f64) {
     let (axis, side) = stalk.tip_axes()
-    for _ in 0..160 {
-        let (at, face) = tip_point(mut c.rng, stalk, axis, side, 0.02 * size, 0.024 * size)
-        c.round_grain(frame.point(at), frame.dir(face), 1.1, vec3(0.56, 0.42, 0.5))
+    let out = side.cross(axis)
+    let count: u64 = 300
+    for i in 0..count {
+        let (x, around) = around_point(i, count)
+        let s = x * 2.0 - 1.0
+        let turn = around * TAU
+        let r = 0.03 * size * std.f64.sqrt(1.0 - s * s) * (1.0 + 0.22 * std.f64.cos(3.0 * turn))
+        let ring = side.scale(std.f64.cos(turn)).add(out.scale(std.f64.sin(turn)))
+        let at = stalk.at(1.0).add(axis.scale(s * 0.017 * size)).add(ring.scale(r))
+        let color = vec3(0.66, 0.76, 0.46).mix(vec3(0.5, 0.34, 0.5), smooth(-0.2, 0.9, s))
+        c.round_grain(frame.point(at), frame.dir(ring.add(axis.scale(s)).unit()), 1.05, color)
     }
 }

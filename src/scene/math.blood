@@ -30,6 +30,13 @@ pub fn even_point(i: u64, start: f64) -> (f64, f64) {
     (x - std.f64.floor(x), y - std.f64.floor(y))
 }
 
+/// like `even_point`, but for something long and thin that closes around: seeds on a stalk, a golden
+/// angle apart. stretching `even_point` that far leaves holes
+pub fn around_point(i: u64, count: u64) -> (f64, f64) {
+    let turn = i.to_f64() * 0.6180339887498949
+    ((i.to_f64() + 0.5) / count.to_f64(), turn - std.f64.floor(turn))
+}
+
 @derive(Copy) pub struct Vec3 { x: f64, y: f64, z: f64 }
 
 pub const ZERO: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 0.0 }

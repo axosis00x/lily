@@ -12,7 +12,7 @@ pub fn build_scene() -> Cloud {
         Placed { at: vec3(0.52, 0.18, 0.28), axis: vec3(0.3, 0.02, 0.95), size: 1.2 },
         Placed { at: vec3(-0.6, -0.85, 0.12), axis: vec3(-0.42, -0.5, 0.75), size: 1.18 },
     ]
-    let wilting = Placed { at: vec3(0.78, -0.8, -0.1), axis: vec3(0.22, -0.95, 0.2), size: 0.95 }
+    let opening = Placed { at: vec3(0.78, -0.8, -0.1), axis: vec3(0.22, -0.95, 0.2), size: 0.95 }
     let bud = Placed { at: vec3(0.34, 1.2, -0.3), axis: vec3(0.25, 0.95, 0.15), size: 0.72 }
     let far_open = [
         Placed { at: vec3(0.48, 0.74, -0.62), axis: vec3(0.62, 0.3, -0.7), size: 1.08 },
@@ -23,15 +23,13 @@ pub fn build_scene() -> Cloud {
 
     // every part draws from one random sequence, so the order below decides the picture
     for p in open { stalk(mut c, p, root) }
-    stalk(mut c, wilting, root)
+    stalk(mut c, opening, root)
     stalk(mut c, bud, root)
-    c.leaf(vec3(0.05, 0.75, -0.3), vec3(0.2, 0.9, 0.3), 0.3, 0.9)
     c.leaf(vec3(0.1, -0.2, -0.3), vec3(-0.1, 0.9, 0.3), 2.6, 0.85)
     c.leaf(vec3(0.2, -0.5, -0.35), vec3(0.5, 0.7, 0.3), 0.0, 0.95)
     c.leaf(vec3(0.1, -1.4, -0.3), vec3(-0.5, 0.6, 0.4), 3.3, 0.8)
-    c.leaf(vec3(0.55, 0.9, -0.4), vec3(0.6, 0.6, 0.2), 0.4, 0.7)
     c.bud(bud.at, bud.axis, bud.size)
-    c.blossom(wilting.at, wilting.axis, wilting.size, .Wilting)
+    c.blossom(opening.at, opening.axis, opening.size, .Opening)
     for p in open { c.blossom(p.at, p.axis, p.size, .Open) }
 
     for p in far_open { stalk(mut c, p, root) }
@@ -52,6 +50,15 @@ pub fn build_scene() -> Cloud {
 priv fn stalk(mut c: Cloud, p: Placed, root: Vec3) {
     let bend = p.at.sub(p.axis.unit().scale(0.7)).sub(vec3(0.0, 0.3, 0.0))
     c.stem(p.at, bend, root, 0.032)
+    // slender leaves climb the stalk, each a good third of a turn on from the last
+    let turn = c.rng.range(0.0, TAU)
+    for i in 0..5 {
+        let t = 0.3 + 0.1 * i.to_f64() + c.rng.range(-0.02, 0.02)
+        let m = 1.0 - t
+        let at = p.at.scale(m * m).add(bend.scale(2.0 * m * t)).add(root.scale(t * t))
+        let up = p.at.sub(bend).scale(m).add(bend.sub(root).scale(t)).unit()
+        c.leaf(at, up, turn + i.to_f64() * 2.4, c.rng.range(0.4, 0.58))
+    }
 }
 
 priv fn dust(mut c: Cloud, count: u64, z_min: f64, z_max: f64, brightness: f64) {

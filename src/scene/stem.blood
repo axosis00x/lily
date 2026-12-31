@@ -1,24 +1,23 @@
 namespace lily
 
 pub fn Cloud.stem(mut c: Cloud, a: Vec3, ctrl: Vec3, b: Vec3, radius: f64) {
-    let start = c.rng.unit()
-    let count = (b.sub(a).length() * radius * 115000.0).to_u64()
+    let count = (b.sub(a).length() * radius * 98000.0).to_u64()
     for i in 0..count {
-        let (t, around) = even_point(i, start)
+        let (t, around) = around_point(i, count)
         let m = 1.0 - t
         let turn = around * TAU
         let center = a.scale(m * m).add(ctrl.scale(2.0 * m * t)).add(b.scale(t * t))
         let face = vec3(std.f64.cos(turn), 0.0, std.f64.sin(turn))
-        c.round_grain(center.add(face.scale(radius)), face, c.rng.range(0.85, 1.1), STEM)
+        c.round_grain(center.add(face.scale(radius)), face, c.rng.range(0.96, 1.04), STEM.mix(LEAF_LIGHT, 0.35 * m))
     }
 }
 
 pub fn Cloud.bud(mut c: Cloud, center: Vec3, axis: Vec3, length: f64) {
     c.start_flower(Flower { at: center, axis: axis.unit(), size: length, kind: .Bud })
     let frame = Frame.along(center, axis)
-    let start = c.rng.unit()
-    for i in 0..8500 {
-        let (s, around) = even_point(i, start)
+    let count: u64 = 8500
+    for i in 0..count {
+        let (s, around) = around_point(i, count)
         let turn = around * TAU
         let cos_t = std.f64.cos(turn)
         let sin_t = std.f64.sin(turn)
@@ -31,7 +30,7 @@ pub fn Cloud.bud(mut c: Cloud, center: Vec3, axis: Vec3, length: f64) {
         let color = vec3(0.34, 0.56, 0.2).mix(vec3(0.95, 0.88, 0.5), smooth(0.05, 0.6, s))
         color = color.mix(vec3(0.95, 0.45, 0.58), 0.55 * smooth(0.5, 1.0, rib) * smooth(0.25, 0.7, s))
         if rib < -0.75 { color = color.mix(vec3(0.3, 0.42, 0.12), 0.6) }
-        c.round_grain(at, face, c.rng.range(0.88, 1.12), color)
+        c.round_grain(at, face, c.rng.range(0.97, 1.03), color)
     }
     c.finish_flower()
 }

@@ -30,31 +30,31 @@ test "a dot covers its square and hides what is behind it" {
 
 test "bands together draw the same picture as one" {
     let dots = [Dot { x: 3.3, y: 4.1, half: 1.5, sample: sample(0.0, RED) }, Dot { x: -0.5, y: 7.9, half: 1.25, sample: sample(0.0, RED) }]
-    let lines = [
-        Line { x0: 0.5, y0: 0.5, z0: 0.0, ink0: WHITE, x1: 7.5, y1: 7.0, z1: 0.0, ink1: WHITE },
-        Line { x0: 7.0, y0: -3.0, z0: 0.0, ink0: WHITE, x1: 6.0, y1: 12.0, z1: 0.0, ink1: WHITE },
-        Line { x0: -4.0, y0: 3.9, z0: 0.0, ink0: WHITE, x1: 12.0, y1: 4.2, z1: 0.0, ink1: WHITE },
-    ]
+    let light = Light { x: 5.0, y: 4.2, z: 0.0, radius: 3.0, power: 1.0 }
     let whole = blank(Band { width: 8, top: 0, rows: 8 })
     Band { width: 8, top: 0, rows: 8 }.dots(mut whole, dots)
-    Band { width: 8, top: 0, rows: 8 }.lines(mut whole, lines, Fade { from: 128.0, to: 128.0 })
+    Band { width: 8, top: 0, rows: 8 }.light(mut whole, light)
     for half in 0..2 {
         let b = Band { width: 8, top: half * 4, rows: 4 }
         let part = blank(b)
         b.dots(mut part, dots)
-        b.lines(mut part, lines, Fade { from: 128.0, to: 128.0 })
+        b.light(mut part, light)
         for i in 0..part.len() { assert part[i] == whole[half * 4 * 8 * SAMPLES + i] }
     }
 }
 
-test "a line is one pixel wide in every direction" {
-    let b = Band { width: 40, top: 0, rows: 40 }
-    for (x, y) in [(30.0f32, 0.0f32), (0.0, 30.0), (20.0, 22.4), (28.0, 10.8)] {
-        let out = blank(b)
-        b.lines(mut out, [Line { x0: 4.0, y0: 4.5, z0: 0.0, ink0: WHITE, x1: 4.0 + x, y1: 4.5 + y, z1: 0.0, ink1: WHITE }], Fade { from: 256.0, to: 256.0 })
-        let n = painted(out)
-        assert n > 26 * SAMPLES && n < 34 * SAMPLES
-    }
+test "a light shines on what is behind it, and nothing in front" {
+    let b = Band { width: 8, top: 0, rows: 8 }
+    let l = Light { x: 4.0, y: 4.0, z: 0.0, radius: 3.0, power: 1.0 }
+    let out = blank(b)
+    b.dots(mut out, [Dot { x: 4.0, y: 4.0, half: 4.0, sample: sample(-0.5, RED) }])
+    b.light(mut out, l)
+    for s in out { assert s == EMPTY || s == sample(-0.5, RED) }
+    let bare = blank(b)
+    b.light(mut bare, l)
+    assert painted(bare) > 0
+    // still counts as empty, so the glow of the background stays
+    for s in bare { assert s >> 63 == 1 }
 }
 
 test "inks mix and samples average" {
@@ -89,7 +89,7 @@ test "every lily can be found where it is drawn" {
     assert kind_at(flowers, 0.38, 0.29) == .Open
     assert kind_at(flowers, 0.61, 0.405) == .Open
     assert kind_at(flowers, 0.39, 0.67) == .Open
-    assert kind_at(flowers, 0.67, 0.71) == .Wilting
+    assert kind_at(flowers, 0.67, 0.71) == .Opening
     assert kind_at(flowers, 0.6, 0.11) == .Bud
     assert kind_at(flowers, 0.05, 0.95) == .None
 }

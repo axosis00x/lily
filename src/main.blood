@@ -25,7 +25,7 @@ pub enum Msg {
 }
 
 fn shell(_s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
-    sh.window(ui.app.MAIN, "Lily Point-Lines", 1200.0, 900.0)
+    sh.window(ui.app.MAIN, "Lily", 1200.0, 900.0)
     sh.frame()
 }
 
@@ -38,7 +38,7 @@ fn draw(_win: ui.app.Main, s: State, mut v: ui.View<Msg>) {
     let black = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 1.0)) })
     v.stack("page", ui.Box { w: .Fill, h: .Fill, style: black }) { mut v =>
         v.image("lily", size, s.picture)
-        v.describe_image("Lilies drawn with points and fine lines")
+        v.describe_image("Lilies drawn with points, and fireflies around them")
         let named = std.f32.min(s.garden.name_seconds, 1.0)
         if named > 0.0 {
             let title = v.style(ui.Style {

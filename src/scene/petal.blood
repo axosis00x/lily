@@ -1,6 +1,6 @@
 namespace lily
 
-@derive(Copy, Eq) pub enum Skin { Fresh, Wilted, Leaf }
+@derive(Copy, Eq) pub enum Skin { Fresh, Leaf }
 
 /// angles are in radians
 @derive(Copy)
@@ -56,7 +56,7 @@ priv fn Petal.new(shape: PetalShape) -> Petal {
 
 priv fn Petal.half_width(p: Petal, u: f64) -> f64 {
     let along = std.f64.sin(std.f64.PI * std.f64.pow(clamp01(u), 0.78))
-    p.shape.width * std.f64.pow(std.f64.max(along, 0.0), 0.72)
+    p.shape.width * std.f64.pow(std.f64.max(along, 0.0), 0.86)
 }
 
 /// `u` runs from base to tip, `v` from edge to edge as -1 to 1
@@ -73,7 +73,7 @@ priv fn Petal.at(p: Petal, u: f64, v: f64) -> Vec3 {
     let half = p.half_width(t)
     let v2 = v * v
     let big = s.ruffle * std.f64.sin(t * s.ruffle_rate + s.ruffle_phase + v * 1.3) * v2 * smooth(0.15, 0.6, t)
-    let small = s.ruffle * 0.5
+    let small = s.ruffle * 0.22
         * std.f64.sin(t * s.ruffle_rate * 2.3 + s.ruffle_phase * 2.0 - v * 2.0) * std.f64.abs(v) * v2 * t
     let groove = 0.1 * std.f64.exp(-v2 / 0.02)
     let lift = half * (big + small - s.cup * v2 - groove)
@@ -102,13 +102,14 @@ priv fn Petal.normal(p: Petal, u: f64, v: f64, at: Vec3) -> Vec3 {
 
 @derive(Copy) priv struct Spot { u: f64, v: f64, size: f64 }
 
+/// freckles gather in the throat, and are smaller further out
 priv fn grow_spots(mut c: Cloud, skin: Skin, length: f64) -> Vec<Spot> {
-    let count: u64 = match skin { .Fresh => 110, .Wilted => 40, .Leaf => 0 }
+    let count: u64 = if skin == .Fresh { 40 } else { 0 }
     let spots: Vec<Spot> = []
     for _ in 0..count {
-        let u = 0.07 + 0.62 * std.f64.pow(c.rng.unit(), 1.25)
-        let v = c.rng.range(-0.8, 0.8)
-        spots.push(Spot { u, v, size: c.rng.range(0.004, 0.011) * length })
+        let u = 0.1 + 0.5 * std.f64.pow(c.rng.unit(), 1.3)
+        let v = c.rng.range(-0.72, 0.72)
+        spots.push(Spot { u, v, size: c.rng.range(0.009, 0.0145) * (1.15 - 0.6 * u) * length })
     }
     spots
 }
@@ -118,7 +119,7 @@ priv fn in_spot(spots: Vec<Spot>, p: Petal, u: f64, v: f64) -> bool {
     for s in spots {
         let du = (u - s.u) * p.shape.length
         let dv = (v - s.v) * half
-        if du * du * 0.5 + dv * dv < s.size * s.size { return true }
+        if du * du * 0.7 + dv * dv < s.size * s.size { return true }
     }
     false
 }
@@ -128,13 +129,8 @@ priv fn leaf_color(edge: f64, noise: f64) -> Vec3 {
     c.mix(LEAF_LIGHT, 0.7 * (1.0 - smooth(0.03, 0.1, edge)))
 }
 
-priv fn wilted_color(u: f64, v: f64, edge: f64) -> Vec3 {
-    let fade = smooth(0.25, 0.9, edge) * 0.8 + 0.15 * std.f64.sin(u * 9.0 + v * 3.0)
-    WILT_YELLOW.mix(WILT_PINK, fade).mix(PALE, smooth(0.86, 1.0, edge) * 0.6)
-}
-
 /// grains per square scene unit: just enough to leave no holes
-priv const DENSITY: f64 = 17000.0
+priv const DENSITY: f64 = 15500.0
 
 priv struct Spread { sums: Vec<f64> }
 
@@ -158,7 +154,7 @@ priv fn Spread.at(s: Spread, x: f64) -> f64 {
     (lo.to_f64() + (goal - s.sums[lo]) / (s.sums[lo + 1] - s.sums[lo])) / STEPS.to_f64()
 }
 
-pub fn Cloud.petal(mut c: Cloud, frame: Frame, shape: PetalShape, skin: Skin, hairs: u64) {
+pub fn Cloud.petal(mut c: Cloud, frame: Frame, shape: PetalShape, skin: Skin) {
     let p = Petal.new(shape)
     let spots = grow_spots(mut c, skin, shape.length)
     let spread = Spread.new(p)
@@ -168,7 +164,8 @@ pub fn Cloud.petal(mut c: Cloud, frame: Frame, shape: PetalShape, skin: Skin, ha
         let (x, y) = even_point(i, start)
         petal_grain(mut c, p, spots, frame, skin, spread.at(x), y * 2.0 - 1.0)
     }
-    for _ in 0..hairs { petal_hair(mut c, p, frame, skin) }
+    if skin == .Leaf { return }
+    for _ in 0..c.rng.index(MOST_DROPS + 1) { dewdrop(mut c, p, frame) }
 }
 
 priv fn petal_grain(mut c: Cloud, p: Petal, spots: Vec<Spot>, frame: Frame, skin: Skin, u: f64, v: f64) {
@@ -178,35 +175,44 @@ priv fn petal_grain(mut c: Cloud, p: Petal, spots: Vec<Spot>, frame: Frame, skin
     let face = frame.dir(p.normal(u, v, local))
     let noise = c.rng.unit()
     let vein = std.f64.pow(std.f64.abs(std.f64.sin(v * 15.0 + 0.6 * std.f64.sin(u * 7.0))), 6.0)
-    let tone = (0.58 + 0.42 * smooth(0.0, 0.3, u)) * (1.0 - 0.13 * vein * smooth(0.1, 0.4, u)) * (0.9 + 0.2 * noise)
-    if c.rng.unit() < 0.02 { tone *= 1.45 }
+    let tone = (0.58 + 0.42 * smooth(0.0, 0.3, u)) * (1.0 - 0.13 * vein * smooth(0.1, 0.4, u)) * (0.97 + 0.06 * noise)
     let spotted = skin != .Leaf && in_spot(spots, p, u, v)
     match skin {
-        .Leaf => c.lit_grain(at, face, tone, leaf_color(edge, noise)),
-        .Wilted => {
-            let color = wilted_color(u, v, edge)
-            c.lit_grain(at, face, tone, if spotted { color.mix(WILT_SPOT, 0.55) } else { color })
-        },
+        .Leaf => c.lit_grain(at, face, tone, leaf_color(edge, 0.35 + 0.3 * noise)),
         .Fresh => c.petal_grain(at, face, tone, u, edge, if spotted { .Spot } else { .Petal }),
     }
 }
 
-priv fn petal_hair(mut c: Cloud, p: Petal, frame: Frame, skin: Skin) {
-    let u = 0.06 + 0.94 * std.f64.pow(c.rng.unit(), 0.8)
-    let v = if c.rng.unit() < 0.5 { -1.0 } else { 1.0 }
-    let root = p.at(u, v)
-    let beyond = p.at(std.f64.min(1.02, u + 0.03 * c.rng.range(-1.0, 2.0)), v * 1.3)
-    let dir = beyond.sub(root).unit().add(c.rng.vec3(-0.45, 0.45)).unit()
-    let len = p.shape.length * c.rng.range(0.02, 0.06)
-    if c.rng.unit() < 0.08 { len *= 2.2 }
-    let at = frame.point(root)
-    let sway = frame.dir(dir).scale(len)
-    if skin == .Wilted {
-        c.hair(at, sway, vec3(0.95, 0.88, 0.6), vec3(1.0, 0.95, 0.96))
-    } else {
-        c.petal_hair(at, sway, u)
+priv const MOST_DROPS: u64 = 5
+
+/// water bends the light across, so a drop is dark towards the lamp and bright on the far side. facing
+/// each grain the wrong way round does just that, from wherever it is seen
+priv fn dewdrop(mut c: Cloud, p: Petal, frame: Frame) {
+    let u = c.rng.range(0.32, 0.86)
+    let v = c.rng.range(-0.62, 0.62)
+    let radius = c.rng.range(0.013, 0.025)
+    let local = p.at(u, v)
+    let at = frame.point(local)
+    let up = frame.dir(p.normal(u, v, local))
+    let tangent = Frame.along(at, up)
+    let count = (radius * radius * 190000.0).to_u64()
+    for i in 0..count {
+        let (h, around) = around_point(i, count)
+        let r = std.f64.sqrt(1.0 - h * h)
+        let turn = around * TAU
+        let x = r * std.f64.cos(turn)
+        let y = r * std.f64.sin(turn)
+        let face = tangent.dir(vec3(-x, -y, h + 0.35).unit())
+        c.petal_grain(at.add(tangent.dir(vec3(x, y, h)).scale(radius)), face, 1.0 + 0.2 * r, u, std.f64.abs(v) * 0.6 + 0.35, .Petal)
     }
+    // flowers at the back are looked at from the back
+    let lamp = if frame.z.z < 0.0 { vec3(-LAMP.x, LAMP.y, -LAMP.z) } else { LAMP }
+    let glint = up.scale(0.55).add(lamp.scale(0.6)).unit()
+    c.grain(at.add(glint.scale(radius * 1.25)), vec3(1.0, 1.0, 1.0))
 }
+
+/// from the upper left, where `Projector.light` has it while the bouquet faces the front
+priv const LAMP: Vec3 = Vec3 { x: -0.344, y: 0.541, z: 0.767 }
 
 pub fn Cloud.leaf(mut c: Cloud, origin: Vec3, axis: Vec3, azimuth: f64, length: f64) {
     let shape = PetalShape {
@@ -223,5 +229,5 @@ pub fn Cloud.leaf(mut c: Cloud, origin: Vec3, axis: Vec3, azimuth: f64, length: 
         ruffle_rate: 9.0,
         ruffle_phase: c.rng.range(0.0, TAU),
     }
-    c.petal(Frame.along(origin, axis), shape, .Leaf, 0)
+    c.petal(Frame.along(origin, axis), shape, .Leaf)
 }

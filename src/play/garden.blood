@@ -77,7 +77,7 @@ pub fn Garden.click(mut g: Garden, x: f32, y: f32) {
     match f.kind {
         .None => {},
         .Open => if g.is_shut(ix) { g.open(ix) } else { g.folds[ix].target = 1.0 },
-        .Wilting => g.shake(ix, 120),
+        .Opening => g.shake(ix, 120),
         .Bud => g.shake(ix, 180),
     }
 }
@@ -107,7 +107,7 @@ pub fn Garden.choose(mut g: Garden, choice: u64) {
     g.choice = choice % (MIXED + 1)
     let lilies: u64 = 0
     for i in 0..g.flowers.len() {
-        if g.flowers[i].kind != .Open { continue }
+        if !g.flowers[i].is_lily() { continue }
         g.dress_up(i, if g.choice == MIXED { lilies * 3 + 2 } else { g.choice }, lilies.to_f32() * SPREAD_DELAY)
         lilies += 1
     }
@@ -117,7 +117,7 @@ pub fn Garden.choose(mut g: Garden, choice: u64) {
 
 pub fn Garden.recolor_at(mut g: Garden, x: f32, y: f32) {
     let ix = g.view().flower_at(g.flowers, x, y).to_u64()
-    if g.flowers[ix].kind != .Open { return }
+    if !g.flowers[ix].is_lily() { return }
     let next = (g.dress[ix].now.to_u64() + 1) % VARIETIES.len()
     g.dress_up(ix, next, 0.0)
     g.announce(next)

@@ -14,8 +14,6 @@ pub struct Variety {
     spotted: f64
     back: Vec3
     ridge: Vec3
-    hair_root: Vec3
-    hair_tip: Vec3
     glow: Vec3
 }
 
@@ -37,8 +35,6 @@ pub const VARIETIES: [Variety; 8] = [
         spotted: 0.45,
         back: Vec3 { x: 0.3, y: 0.58, z: 1.0 },
         ridge: Vec3 { x: 0.2, y: 0.56, z: 0.78 },
-        hair_root: Vec3 { x: 0.62, y: 0.85, z: 1.0 },
-        hair_tip: Vec3 { x: 0.93, y: 1.0, z: 1.0 },
         glow: Vec3 { x: 0.02, y: 0.065, z: 0.16 },
     },
     // stargazer
@@ -55,8 +51,6 @@ pub const VARIETIES: [Variety; 8] = [
         spotted: 0.9,
         back: Vec3 { x: 0.96, y: 0.42, z: 0.61 },
         ridge: Vec3 { x: 0.6, y: 0.72, z: 0.36 },
-        hair_root: Vec3 { x: 0.98, y: 0.76, z: 0.85 },
-        hair_tip: Vec3 { x: 1.0, y: 0.95, z: 0.97 },
         glow: Vec3 { x: 0.15, y: 0.025, z: 0.085 },
     },
     // casa blanca
@@ -73,8 +67,6 @@ pub const VARIETIES: [Variety; 8] = [
         spotted: 0.0,
         back: Vec3 { x: 0.9, y: 0.93, z: 0.84 },
         ridge: Vec3 { x: 0.55, y: 0.72, z: 0.38 },
-        hair_root: Vec3 { x: 0.92, y: 0.95, z: 0.9 },
-        hair_tip: Vec3 { x: 1.0, y: 1.0, z: 1.0 },
         glow: Vec3 { x: 0.045, y: 0.09, z: 0.075 },
     },
     // tiger
@@ -91,8 +83,6 @@ pub const VARIETIES: [Variety; 8] = [
         spotted: 1.0,
         back: Vec3 { x: 0.96, y: 0.56, z: 0.26 },
         ridge: Vec3 { x: 0.62, y: 0.6, z: 0.24 },
-        hair_root: Vec3 { x: 1.0, y: 0.68, z: 0.34 },
-        hair_tip: Vec3 { x: 1.0, y: 0.9, z: 0.7 },
         glow: Vec3 { x: 0.14, y: 0.055, z: 0.02 },
     },
     // gold band
@@ -109,8 +99,6 @@ pub const VARIETIES: [Variety; 8] = [
         spotted: 0.85,
         back: Vec3 { x: 0.96, y: 0.9, z: 0.8 },
         ridge: Vec3 { x: 0.86, y: 0.72, z: 0.3 },
-        hair_root: Vec3 { x: 1.0, y: 0.92, z: 0.74 },
-        hair_tip: Vec3 { x: 1.0, y: 1.0, z: 0.95 },
         glow: Vec3 { x: 0.11, y: 0.08, z: 0.025 },
     },
     // coral sunset
@@ -127,8 +115,6 @@ pub const VARIETIES: [Variety; 8] = [
         spotted: 0.5,
         back: Vec3 { x: 1.0, y: 0.68, z: 0.55 },
         ridge: Vec3 { x: 0.8, y: 0.66, z: 0.36 },
-        hair_root: Vec3 { x: 1.0, y: 0.8, z: 0.66 },
-        hair_tip: Vec3 { x: 1.0, y: 0.96, z: 0.88 },
         glow: Vec3 { x: 0.15, y: 0.045, z: 0.06 },
     },
     // night rider
@@ -145,8 +131,6 @@ pub const VARIETIES: [Variety; 8] = [
         spotted: 0.8,
         back: Vec3 { x: 0.6, y: 0.16, z: 0.28 },
         ridge: Vec3 { x: 0.42, y: 0.4, z: 0.2 },
-        hair_root: Vec3 { x: 0.72, y: 0.24, z: 0.38 },
-        hair_tip: Vec3 { x: 0.98, y: 0.68, z: 0.76 },
         glow: Vec3 { x: 0.12, y: 0.015, z: 0.05 },
     },
     // violet dusk
@@ -163,8 +147,6 @@ pub const VARIETIES: [Variety; 8] = [
         spotted: 0.85,
         back: Vec3 { x: 0.8, y: 0.58, z: 0.9 },
         ridge: Vec3 { x: 0.56, y: 0.6, z: 0.5 },
-        hair_root: Vec3 { x: 0.92, y: 0.72, z: 0.92 },
-        hair_tip: Vec3 { x: 1.0, y: 0.93, z: 0.95 },
         glow: Vec3 { x: 0.085, y: 0.03, z: 0.15 },
     },
 ]

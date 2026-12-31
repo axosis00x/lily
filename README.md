@@ -1,6 +1,6 @@
 # lily 🌸
 
-a bouquet that actually lets you touch grass (well, petals). hundreds of thousands of tiny points and lines, all vibing together in one native desktop app, written in [Blood](https://github.com/anomalyco/blood). no browser, no gpu shaders, just your cpu putting in the work 💅
+a bouquet that actually lets you touch grass (well, petals). hundreds of thousands of tiny points, all vibing together in one native desktop app, written in [Blood](https://github.com/anomalyco/blood). dewdrops on the petals, fireflies drifting around, the whole moonlit garden fantasy. no browser, no gpu shaders, just your cpu putting in the work 💅
 
 ![A bouquet of purple and blue lilies](images/lily.jpg)
 

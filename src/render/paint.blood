@@ -4,8 +4,8 @@ namespace lily
 priv const STEPS_U: u64 = 64
 priv const STEPS_EDGE: u64 = 64
 priv const CELLS: u64 = 4096
-/// inner side, inner side within a spot, outer side, then the hairs' root and tip
-priv const PER_VARIETY: u64 = 12290
+/// inner side, inner side within a spot, outer side
+priv const PER_VARIETY: u64 = 12288
 
 pub fn petal_cell(u: f64, edge: f64) -> u32 {
     let i = (clamp01(u) * (STEPS_U - 1).to_f64() + 0.5).to_u32()
@@ -16,8 +16,6 @@ pub fn petal_cell(u: f64, edge: f64) -> u32 {
 pub const SIDE_INNER: u64 = 0
 pub const SIDE_SPOT: u64 = 4096
 pub const SIDE_OUTER: u64 = 8192
-pub const HAIR_ROOT: u64 = 12288
-pub const HAIR_TIP: u64 = 12289
 
 pub fn mix_paints() -> Vec<u32> {
     let out: Vec<u32> = []
@@ -29,8 +27,6 @@ pub fn mix_paints() -> Vec<u32> {
                 out.push(ink(match side { 0 => v.inner(u, edge), 1 => v.inner_spot(u, edge), _ => v.outer(u, edge) }))
             }
         }
-        out.push(ink(v.hair_root))
-        out.push(ink(v.hair_tip))
     }
     out
 }

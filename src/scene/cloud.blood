@@ -26,9 +26,10 @@ pub struct Grain {
 pub const STILL: u8 = 0
 
 @derive(Copy) pub struct Flower { at: Vec3, axis: Vec3, size: f64, kind: FlowerKind }
-@derive(Copy, Eq) pub enum FlowerKind { None, Open, Wilting, Bud }
+@derive(Copy, Eq) pub enum FlowerKind { None, Open, Opening, Bud }
 
-@derive(Copy) pub struct Strand { from: Grain, to: Grain, sway_x: f32, sway_y: f32, sway_z: f32 }
+/// buds are green, whatever the variety
+pub fn Flower.is_lily(f: Flower) -> bool { f.kind == .Open || f.kind == .Opening }
 
 pub fn Grain.new(at: Vec3, color: Vec3, seed: f64, flower: u8 = STILL) -> Grain {
     Grain { x: at.x.to_f32(), y: at.y.to_f32(), z: at.z.to_f32(), seed: seed.to_f32(), ink: ink(color), flower }
@@ -37,7 +38,6 @@ pub fn Grain.new(at: Vec3, color: Vec3, seed: f64, flower: u8 = STILL) -> Grain 
 pub struct Cloud {
     rng: Rng
     grains: Vec<Grain> = []
-    hairs: Vec<Strand> = []
     flowers: Vec<Flower>
     growing: u8 = STILL
 }
@@ -85,25 +85,4 @@ priv fn Grain.facing(g: Grain, face: Vec3, tone: f64, finish: Finish) -> Grain {
         finish,
         ..g
     }
-}
-
-pub fn Cloud.petal_hair(mut c: Cloud, at: Vec3, sway: Vec3, u: f64) {
-    c.hair(at, sway, ZERO, ZERO)
-    let h = c.hairs[c.hairs.len() - 1]
-    h.from.finish = .Petal
-    h.to.finish = .Petal
-    h.from.ink = petal_cell(u, 1.0)
-    h.to.ink = h.from.ink
-    c.hairs[c.hairs.len() - 1] = h
-}
-
-pub fn Cloud.hair(mut c: Cloud, at: Vec3, sway: Vec3, root: Vec3, tip: Vec3) {
-    let seed = c.rng.unit()
-    c.hairs.push(Strand {
-        from: Grain.new(at, root, seed, c.growing),
-        to: Grain.new(at, tip, seed, c.growing),
-        sway_x: sway.x.to_f32(),
-        sway_y: sway.y.to_f32(),
-        sway_z: sway.z.to_f32(),
-    })
 }
